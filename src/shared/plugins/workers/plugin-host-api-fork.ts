@@ -63,7 +63,7 @@ const startChatParams = lazyZodSchema(() =>
     /** The workspace picked on the page; the user can pick another or a new one there. */
     workspaceId: z.string().min(1).max(4096),
     text: z.string().max(200_000),
-    /** Used where Orca's default is Blank Terminal, whose page has no place for the text. */
+    /** Used where Orca's default agent is Auto or Blank Terminal. The page asks for a chat either way. */
     agent: pluginAgentSchema.optional(),
     /** A page this method opened before: shown again, as it was left, while it exists. */
     page: startPageId.optional()

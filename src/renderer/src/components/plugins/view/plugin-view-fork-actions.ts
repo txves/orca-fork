@@ -75,11 +75,13 @@ export function openProjectSettings(projectId: string): void {
 }
 
 /** Opens a chat as a click in Orca's history does, workspace switch and failure notice included. */
-export function openChat(chat: PluginChat): Promise<boolean> {
-  return openAiVaultSessionLazily({
+export async function openChat(chat: PluginChat): Promise<boolean> {
+  const opened = await openAiVaultSessionLazily({
     structuredSession: chat,
     executionHostId: LOCAL_EXECUTION_HOST_ID
   })
+  // Orca takes its own move to the chat's half of a split for the person moving on, and answers false.
+  return opened || selectFrontTab(useAppStore.getState())?.entityId === chat.sessionId
 }
 
 /** Held by the draft store, so it also reaches a chat whose tab has not been drawn yet. */
@@ -100,6 +102,8 @@ export function startChat(start: PluginChatStart): PluginStartPage | null {
   if (start.page && reopenStartPage(start.page)) {
     return readStartPage(start.page)
   }
+  const preferred = store.settings.defaultTuiAgent
+  const agent = preferred && preferred !== 'blank' ? preferred : start.agent
   const data: ComposerModalData = {
     initialRepoId: start.projectId,
     initialPrompt: start.text,
@@ -107,9 +111,14 @@ export function startChat(start: PluginChatStart): PluginStartPage | null {
       places: { [`${LOCAL_EXECUTION_HOST_ID} ${start.projectId}`]: start.workspaceId },
       command: '',
       projectless: false,
-      ...(start.agent && store.settings.defaultTuiAgent === 'blank'
-        ? { agent: { agent: start.agent } }
-        : {})
+      // A terminal agent has no chat to name; without its target the page drops the surface.
+      ...(agent && {
+        agent: {
+          agent,
+          surface: 'chat',
+          target: { projectId: null, hostId: LOCAL_EXECUTION_HOST_ID }
+        }
+      })
     },
     telemetrySource: 'unknown'
   }

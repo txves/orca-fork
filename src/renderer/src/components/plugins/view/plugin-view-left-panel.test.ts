@@ -61,6 +61,18 @@ it('opens a chat as the history list does, and reports one that did not open', a
   )
   vi.mocked(openAiVaultSessionLazily).mockResolvedValueOnce(false)
   expect(await open()).toMatchObject({ ok: false, code: 'chat_not_opened' })
+
+  // In the other half of a split it comes forward, yet counts as superseded.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the front tab is read from these ids only.
+  useAppStore.setState({
+    activeView: 'terminal',
+    activeWorktreeId: 'w1',
+    activeGroupIdByWorktree: { w1: 'g1' },
+    groupsByWorktree: { w1: [{ id: 'g1', activeTabId: 't1' }] },
+    unifiedTabsByWorktree: { w1: [{ id: 't1', entityId: 's1' }] }
+  } as never)
+  vi.mocked(openAiVaultSessionLazily).mockResolvedValueOnce(false)
+  expect(await open()).toEqual({ requestId: '1', ok: true })
 })
 
 it("puts a chat's draft in its composer before the tab is drawn", async () => {
@@ -98,9 +110,11 @@ it('opens the new-thread page filled in, shows it again, and names the chat it b
   expect(shown()?.data).toMatchObject({
     initialRepoId: 'p1',
     initialPrompt: 'Read the notes',
-    resumed: { places: { 'local p1': 'p1::D:/work' } }
+    resumed: {
+      places: { 'local p1': 'p1::D:/work' },
+      agent: { agent: 'claude', surface: 'chat', target: { hostId: 'local' } }
+    }
   })
-  expect(shown()?.data.resumed).not.toHaveProperty('agent')
 
   const first = shown()?.id
   await open(page)
@@ -115,10 +129,14 @@ it('opens the new-thread page filled in, shows it again, and names the chat it b
   })
   expect(await became('another')).toMatchObject({ startPage: { state: 'gone' } })
 
-  // Blank Terminal's page has no place for the text.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the page actions read only these settings.
-  const blank = { experimentalUnifiedSidebar: true, defaultTuiAgent: 'blank' } as never
-  useAppStore.setState({ settings: blank })
-  await open()
-  expect(shown()?.data).toMatchObject({ resumed: { agent: { agent: 'claude' } } })
+  for (const [defaultTuiAgent, agent] of [
+    ['blank', 'claude'],
+    ['codex', 'codex']
+  ]) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the page actions read only these settings.
+    const settings = { experimentalUnifiedSidebar: true, defaultTuiAgent } as never
+    useAppStore.setState({ settings })
+    await open()
+    expect(shown()?.data).toMatchObject({ resumed: { agent: { agent, surface: 'chat' } } })
+  }
 })

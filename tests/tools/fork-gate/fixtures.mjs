@@ -86,7 +86,6 @@ export function seed(work, chatLog) {
       writePlugin(work, 'norca', ['left-tasks', 'right-tasks']),
       writePlugin(work, 'other', [])
     ],
-    nativeChatProviders: { claude: true, codex: true },
     claudeCodeThemeSyncOffer: 'settled',
     agentCmdOverrides: { claude: stub }
   })

@@ -445,7 +445,7 @@ await check("start page: opens in main with the task's text, and names its chat"
     projectId: repo.id,
     workspaceId: worktreeId,
     text: 'reply: From the start page',
-    // This profile's default is Blank Terminal.
+    // This profile's default is Blank Terminal, and its agents start in terminals.
     agent: 'claude'
   }
   const opened = await norca('norca.startChat', start)
@@ -455,7 +455,7 @@ await check("start page: opens in main with the task's text, and names its chat"
   await shot('10-start-page')
   assert.ok(!sentPrompts().includes('From the start page'), 'the draft was sent')
   // Left and asked for again, the same page comes back.
-  await chatTab('Official chat').click()
+  await openChat(oldChat)
   await startPage.waitFor({ state: 'detached' }).catch(() => startPage.waitFor({ state: 'hidden' }))
   const again = await norca('norca.startChat', { ...start, page: opened.page })
   assert.equal(again.page, opened.page)
