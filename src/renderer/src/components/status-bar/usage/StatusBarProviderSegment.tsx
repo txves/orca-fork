@@ -24,7 +24,6 @@ import {
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-labels'
-import { USAGE_WARNING_PERCENT } from './usage-health-tone'
 import { UsageBar } from './usage-meter'
 import { UsageErrorAlert, getUsageChipDescription } from './UsageErrorAlert'
 import {
@@ -38,6 +37,8 @@ import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status
 import { formatUsageChipReading } from './usage-chip-title'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { ApiSpendChip } from './ApiSpendChip'
+import { formatUsagePairsReading, UsageWindowPairs } from './UsageWindowPairs'
+import { getUsagePairs } from './usage-window-pairs'
 import { formatBalanceOnlyLabel, formatCompactExtraUsage } from './format-compact-extra-usage'
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import {
@@ -122,15 +123,6 @@ export function ProviderLetterBadge({ p }: { p: ProviderRateLimits }): React.JSX
       {getProviderLetter(p.provider)}
     </span>
   )
-}
-
-/**
- * A provider at 80%+ used keeps its chip when the status bar runs out of room, whatever % display
- * the user chose. Why 80: the status bar's original threshold; it drives collapsing, not color.
- */
-export function isUsageUrgent(p: ProviderRateLimits): boolean {
-  const tightest = getTightestUsageSection(p, undefined, 'all')
-  return tightest !== null && clampUsedPercent(tightest.window.usedPercent) >= USAGE_WARNING_PERCENT
 }
 
 function getProviderLetter(provider: ProviderRateLimits['provider']): string {
@@ -232,8 +224,14 @@ export function ClippedRowProviderSegment({
   const intlLocale = useIntlLocale()
   const [ref, onScreen] = useSectionOnScreen('viewport')
   const { p, display, mode } = props
+  const usageFormat = useAppStoreKey('statusBarUsageFormat')
   const read = (): string =>
-    [formatUsageChipReading(p, display, t, intlLocale, { groups: mode === 'verbose' }), hostLabel]
+    [
+      getUsagePairs(p, t, props.barMode, usageFormat).length > 0
+        ? formatUsagePairsReading(p, display, t, intlLocale)
+        : formatUsageChipReading(p, display, t, intlLocale, { groups: mode === 'verbose' }),
+      hostLabel
+    ]
       .filter(Boolean)
       .join('\n')
   const line = (
@@ -268,6 +266,8 @@ export function ProviderSegment({
       : getTightestUsageSection(p, t, 'all')
     : null
   const showLabels = mode === 'verbose' || !compact
+  const pairs = p ? getUsagePairs(p, t, barMode, usageFormat) : []
+  const pairsNow = useNow(60_000, pairs.length > 0 && countdownActive)
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
     !p
@@ -382,7 +382,7 @@ export function ProviderSegment({
   return (
     <span className={chipClass}>
       <ProviderIcon provider={provider} size={12} />
-      {!template && mode === 'verbose' && tightest && !compact ? (
+      {pairs.length > 0 ? null : !template && mode === 'verbose' && tightest && !compact ? (
         // Why plain: usage is colored only inside a provider's details card, never in the status bar.
         <UsageBar
           usedPercent={tightest.window.usedPercent}
@@ -391,7 +391,16 @@ export function ProviderSegment({
           className="h-[6px] w-[48px] shrink-0 *:bg-muted-foreground"
         />
       ) : null}
-      {template ? (
+      {p && pairs.length > 0 ? (
+        <UsageWindowPairs
+          p={p}
+          pairs={pairs}
+          display={display}
+          now={pairsNow}
+          narrow={compact}
+          showTime={mode === 'verbose'}
+        />
+      ) : template ? (
         <CustomUsageText template={template} limits={p} display={display} now={activeNow} />
       ) : showGroupedPools ? (
         <GroupedPoolUsage

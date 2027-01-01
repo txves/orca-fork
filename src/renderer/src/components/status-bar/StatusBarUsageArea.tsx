@@ -15,11 +15,7 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-c
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { UsagePreviewDescription } from './usage/usage-preview-description'
 import { isUsageDialogTarget, isUsageOptionsMenuTarget } from './usage/status-bar-menu-handoff'
-import {
-  ClippedRowProviderSegment,
-  ProviderSegment,
-  isUsageUrgent
-} from './usage/StatusBarProviderSegment'
+import { ClippedRowProviderSegment, ProviderSegment } from './usage/StatusBarProviderSegment'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
 import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
@@ -32,7 +28,9 @@ import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { formatUsageChipReading } from './usage/usage-chip-title'
 import { UsageReadingSurface } from './usage/UsageReadingTooltip'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
-import { sortUsageRosterProviders } from './usage/usage-headline-sections'
+import { getUsagePairs, inFixedAgentOrder } from './usage/usage-window-pairs'
+import { UsageRowLabels } from './usage/UsageWindowPairs'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { useWaitingUsageRows, withUnreadChipWidths } from './usage/usage-row-shape'
@@ -153,14 +151,23 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
   const now = useResetExpiryClock(readings.flatMap(usageResetTimes))
   // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
   const rosterProviders = useMemo(
-    () => sortUsageRosterProviders(readings.map((p) => usageAfterReset(p, now))),
+    () => inFixedAgentOrder(readings.map((p) => usageAfterReset(p, now))),
     [readings, now]
+  )
+  const usageFormat = useAppStoreKey('statusBarUsageFormat')
+  const leadLabel = rosterProviders.some(
+    (p) => getUsagePairs(p, t, statusBarUsageMode, usageFormat).length > 0
+  ) ? (
+    <UsageRowLabels />
+  ) : (
+    <UsageUnitLabel display={usagePercentageDisplay} />
   )
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
     provider: p.provider,
-    urgent: isUsageUrgent(p),
+    // Chips fold from the end, so the order holds whatever each agent has used.
+    urgent: false,
     percentage: [
       usageChipShowsPercentage(p, levelMode(0), t),
       usageChipShowsPercentage(p, levelMode(1), t),
@@ -258,7 +265,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                 </span>
                 {showUnitLabel ? (
                   <span className="inline-flex" title={remoteOwner?.label}>
-                    <UsageUnitLabel display={usagePercentageDisplay} />
+                    {leadLabel}
                   </span>
                 ) : null}
                 {/* A picked machine with no usage still needs something to click. */}
@@ -394,7 +401,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
           className="pointer-events-none invisible absolute left-0 top-0 flex w-max items-center"
         >
           <span data-measure-unit="" className="inline-flex">
-            <UsageUnitLabel display={usagePercentageDisplay} />
+            {leadLabel}
           </span>
           {rosterProviders.flatMap((p) =>
             USAGE_ROW_LEVELS.map((level, index) => (
