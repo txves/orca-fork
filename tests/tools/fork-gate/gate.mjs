@@ -474,6 +474,34 @@ await check('start page: a new workspace picked there is where its chat is', asy
   await shot('11-new-workspace-chat')
   await openChat(oldChat)
 })
+await check('custom editor: each half of a split is told its own file and tab', async () => {
+  const files = ['same.gate-norca', 'copy/same.gate-norca']
+  const tabs = []
+  for (const file of files) {
+    await norca('editor.open', { workspaceId: worktreeId, path: file })
+    tabs.push(
+      await until(async () => {
+        const { tab } = await norca('tabs.readActive')
+        return tab?.contentType === 'editor' && !tabs.includes(tab.id) && tab.id
+      }, `${file} in front`)
+    )
+  }
+  await visible(`[data-tab-id="${tabs[1]}"]`).first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Move Tab to Split' }).click()
+  await page.getByRole('menuitem', { name: /Right/ }).click()
+  await callPlugin('norca', 'gate.editors')
+  await sleep(3_000)
+  const told = (await callPlugin('norca', 'gate.editors')).result
+  console.log('     told:', JSON.stringify(told))
+  await shot('12-two-editors')
+  for (const [index, file] of files.entries()) {
+    const { editorFile } = told[tabs[index]]
+    assert.equal(path.relative(repo.path, editorFile.filePath), path.normalize(file))
+    assert.equal(editorFile.workspaceId, worktreeId)
+    assert.equal(editorFile.hostId, 'local')
+  }
+  await openChat(oldChat)
+})
 await check('open: brings a completed chat back in a tab', async () => {
   await openChat(chat)
   await chatTab('Task from Notion').waitFor()

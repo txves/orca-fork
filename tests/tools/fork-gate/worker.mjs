@@ -4,13 +4,25 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
+/** What Orca last said of each open `.gate` editor, by tab. */
+let editors = {}
+
 export default async function activate(orca) {
+  orca.panels.handle('gate.ask', (_input, { panel }) => {
+    editors[panel.editorFile?.tabId ?? 'none'] = panel
+    return null
+  })
   const server = createServer(async (request, response) => {
     let body = ''
     for await (const chunk of request) {
       body += chunk
     }
     const { method, params } = JSON.parse(body)
+    if (method === 'gate.editors') {
+      response.end(JSON.stringify({ result: editors }))
+      editors = {}
+      return
+    }
     const answer = await orca.host.call(method, params).then(
       (result) => ({ result: result ?? null }),
       (error) => ({

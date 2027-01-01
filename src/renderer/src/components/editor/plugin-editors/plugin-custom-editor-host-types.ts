@@ -38,6 +38,7 @@ export type CustomEditorHostOptions = {
   onViewState?: (json: string | null) => void
   /** The edit lane; every other message spends the frame's shared budget. */
   budget?: PanelMessageBudget
+  readFile?: PluginFrameEditorChannel['readFile']
   now?: () => number
   flushTimeoutMs?: number
 }

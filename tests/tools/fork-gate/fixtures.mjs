@@ -18,6 +18,11 @@ function writePlugin(work, id, panels) {
       `<!doctype html><body>Hello from ${panel}</body>`
     )
   }
+  // An editor that keeps asking its worker, which notes what Orca says of the editor that asked.
+  writeFileSync(
+    path.join(dir, 'editor.html'),
+    "<!doctype html><body><script>setInterval(() => orca.plugin.request('gate.ask'), 500)</script></body>"
+  )
   const manifest = {
     manifestVersion: 2,
     id,
@@ -37,6 +42,17 @@ function writePlugin(work, id, panels) {
         ui: 'html',
         whenHidden: 'keep'
       })),
+      customEditors: [
+        {
+          id: 'gate-editor',
+          title: `Gate ${id} editor`,
+          extensions: [`.gate-${id}`],
+          entry: 'editor.html',
+          contentKind: 'text',
+          priority: 'default',
+          frame: 'isolated'
+        }
+      ],
       // A status bar item keeps the worker running from the start.
       statusBarItems: [{ id: 'gate-status', text: `Gate ${id}`, icon: 'database' }]
     },
@@ -49,6 +65,10 @@ function writePlugin(work, id, panels) {
 export function seed(work, chatLog) {
   const repo = createSeededRepo(path.join(work, 'repo'))
   writeFileSync(path.join(repo.path, 'gate.txt'), 'selected in the editor\n')
+  mkdirSync(path.join(repo.path, 'copy'))
+  for (const file of ['same.gate-norca', 'copy/same.gate-norca']) {
+    writeFileSync(path.join(repo.path, file), 'the same text\n')
+  }
   const stub = path.join(work, 'claude.cmd')
   writeFileSync(
     stub,

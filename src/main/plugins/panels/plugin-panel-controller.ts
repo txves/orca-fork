@@ -1,7 +1,12 @@
+import type { z } from 'zod'
 import {
   panelActionCallSchema,
   type PluginFrameEntry
 } from '../../../shared/plugins/frames/plugin-frame-bridge'
+import {
+  desktopPanelActionCallSchema,
+  type DesktopPanelActionCall
+} from '#shared/plugins/frames/plugin-editor-file'
 import type {
   PluginHostCallOutcome,
   PluginSurface
@@ -161,7 +166,10 @@ export class PluginPanelController {
     if (admissionRefusal) {
       return admissionRefusal
     }
-    const parsed = panelActionCallSchema.safeParse(call)
+    const callSchema: z.ZodType<DesktopPanelActionCall> = origin.desktop
+      ? desktopPanelActionCallSchema
+      : panelActionCallSchema
+    const parsed = callSchema.safeParse(call)
     if (!parsed.success) {
       return { ok: false, code: 'invalid_request', error: 'malformed panel action call' }
     }
@@ -176,7 +184,12 @@ export class PluginPanelController {
       {
         ...(origin.desktop ? { webContentsId: origin.callerWebContentsId } : {}),
         ...(origin.desktop && parsed.data.click ? { click: parsed.data.click } : {}),
-        panel: panelCaller(binding)
+        panel: {
+          ...panelCaller(binding),
+          ...(binding.surface === 'editor' && parsed.data.editorFile
+            ? { editorFile: parsed.data.editorFile }
+            : {})
+        }
       }
     )
   }

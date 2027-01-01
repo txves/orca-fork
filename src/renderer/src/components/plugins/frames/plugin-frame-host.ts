@@ -24,6 +24,7 @@ import {
   type PanelMessageBudget
 } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
 import { translate } from '@/i18n/i18n'
+import type { PluginEditorFile } from '#shared/plugins/frames/plugin-editor-file'
 import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
@@ -43,6 +44,7 @@ type PanelActionCall = {
   action: string
   params?: unknown
   click?: PluginLinkClick
+  editorFile?: PluginEditorFile
 }
 
 /** A custom editor's document channel, riding the same frame. */
@@ -52,6 +54,8 @@ export type PluginFrameEditorChannel = {
   onReady: () => void
   onEvent: (event: PluginEvent, context: PluginFrameMessageContext) => void
   onResponse: (response: PluginResponse) => void
+  /** Fork: what the tab shows, sent along with `plugin.request`. */
+  readFile?: () => PluginEditorFile | undefined
 }
 
 /** A declarative panel's tree traffic; payloads are unparsed, the panel validates them. */
@@ -284,7 +288,14 @@ export function createPluginFrameEnvelopeHandler(
       return
     }
     const settled = options.trackHostCall?.()
-    callHostMethod({ sessionToken, action: request.method, params: request.params })
+    const editorFile =
+      request.method === 'plugin.request' ? options.editor?.readFile?.() : undefined
+    callHostMethod({
+      sessionToken,
+      action: request.method,
+      params: request.params,
+      ...(editorFile ? { editorFile } : {})
+    })
       .then((outcome) => respond(pluginOutcomeResponse(request.id, outcome)))
       .catch((error: unknown) =>
         respond(pluginFailure(request.id, pluginError('action_failed', errorMessage(error))))

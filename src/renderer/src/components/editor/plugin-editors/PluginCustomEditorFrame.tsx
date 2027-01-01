@@ -28,6 +28,7 @@ import {
   usePluginEditorCaptureReport,
   usePluginEditorCaptureView
 } from './plugin-editor-capture-status'
+import { readPluginEditorFile } from './plugin-editor-file'
 import { createCustomEditorHost } from './plugin-custom-editor-host'
 import type {
   CustomEditorBinaryDocument,
@@ -164,6 +165,7 @@ export default function PluginCustomEditorFrame({
           setWithLRU(pluginEditorViewStateCache, key, json, undefined, owner)
         }
       },
+      readFile: () => readPluginEditorFile(latestRef.current.viewStateOwner),
       onKeyChord: (chord, context) => {
         const event = new KeyboardEvent('keydown', chord)
         // Why: chords are posted by frame code, so only one riding real user input may save.

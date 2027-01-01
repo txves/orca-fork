@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { pluginEditorFileSchema } from '../frames/plugin-editor-file'
 import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
 
 /**
@@ -26,7 +27,8 @@ export const pluginPanelCallerSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1).max(64),
     surface: z.enum(['panel', 'editor']),
-    contributionId: z.string().min(1).max(256)
+    contributionId: z.string().min(1).max(256),
+    editorFile: pluginEditorFileSchema.optional()
   })
 )
 export type PluginPanelCaller = z.infer<typeof pluginPanelCallerSchema>

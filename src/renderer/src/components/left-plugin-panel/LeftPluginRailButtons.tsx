@@ -1,9 +1,12 @@
 import type React from 'react'
 import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
-import { navigateFromRail } from './app-rail-navigation'
-import { APP_RAIL_ICON_SIZE, AppRailButton, RailItem } from './AppRailButton'
-import { showLeftPluginPanel, useLeftPluginPanelStore } from './left-plugin-panel-state'
-import { useLeftPluginPanels } from './use-left-plugin-panels'
+import { navigateFromRail } from '@/components/app-rail/app-rail-navigation'
+import { APP_RAIL_ICON_SIZE, AppRailButton, RailItem } from '@/components/app-rail/AppRailButton'
+import {
+  showLeftPluginPanel,
+  useLeftPluginPanelStore
+} from '@/components/app-rail/left-plugin-panel-state'
+import { useLeftPluginPanels } from '@/components/app-rail/use-left-plugin-panels'
 
 /** One App Rail button per left plugin panel. Arrow keys reach them; the rail's tab stop stays on Orca's own items. */
 export function LeftPluginRailButtons(): React.JSX.Element {

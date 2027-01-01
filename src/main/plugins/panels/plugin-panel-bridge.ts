@@ -167,7 +167,7 @@ export class PluginPanelBridge {
       output = await worker.requestFromPanel({
         name: request.name,
         input: request.input,
-        panel: request.caller,
+        panel: this.withReadableFile(request),
         timeoutMs: request.timeoutMs ?? PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS,
         signal: request.signal ?? this.lifetime(request.caller.id).signal
       })
@@ -192,6 +192,14 @@ export class PluginPanelBridge {
       )
     }
     return json.data
+  }
+
+  /** Fork: only a plugin that may read workspaces learns which file its editor shows. */
+  private withReadableFile({ pluginKey, caller }: PluginPanelRequest): PluginPanelCaller {
+    const { editorFile, ...panel } = caller
+    return editorFile && this.deps.grantedCapabilities(pluginKey)?.includes('workspace:read')
+      ? { ...panel, editorFile }
+      : panel
   }
 
   /** `orca.panels.post`: dropped (and logged) past the plugin's size and rate budget. */

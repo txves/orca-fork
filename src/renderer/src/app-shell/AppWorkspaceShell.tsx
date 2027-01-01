@@ -26,6 +26,7 @@ import Sidebar from '../components/sidebar/index'
 import { UnifiedThreads } from '../components/sidebar/threads/unified/sections'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { AppRail } from '../components/app-rail/AppRail'
+import { LeftPluginRailButtons } from '../components/left-plugin-panel/LeftPluginRailButtons'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/trigger/FloatingTerminalToggleButton'
 import { TerminalWorkbenchContainer } from '../components/terminal/workbench/TerminalWorkbenchContainer'
@@ -321,7 +322,13 @@ export function AppWorkspaceShell(props: {
             <AppShellLeftColumn
               layout={layout}
               titlebarLeftControls={titlebarLeftControls}
-              rail={<AppRail listVisible={leftListOpen} style={layout.leftSidebarStyle} />}
+              rail={
+                <AppRail
+                  listVisible={leftListOpen}
+                  pluginItems={<LeftPluginRailButtons />}
+                  style={layout.leftSidebarStyle}
+                />
+              }
               list={<WorktreeSidebar layout={layout} scrollRefs={sidebarScrollRefs} />}
             />
             {/* Keeps the card's frame-colored shadow off the sidebar (main.css). */}

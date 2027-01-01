@@ -25,7 +25,6 @@ import {
   selectRailListState,
   selectRevealCurrentShown
 } from './app-rail-list-state'
-import { LeftPluginRailButtons } from './LeftPluginRailButtons'
 import { useLeftPluginPanels } from './use-left-plugin-panels'
 import { ActivityRailButton } from './ActivityRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
@@ -61,9 +60,11 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 /** Icon-only app navigation below the left titlebar; one tab stop, arrow keys move within it. */
 export function AppRail({
   listVisible,
+  pluginItems,
   style
 }: {
   listVisible: boolean
+  pluginItems?: React.ReactNode
   style?: React.CSSProperties
 }): React.JSX.Element {
   const t = useTranslate()
@@ -362,7 +363,7 @@ export function AppRail({
         onFocus={handleFocus}
       >
         <div className="flex flex-col items-center gap-3.5">
-          <LeftPluginRailButtons />
+          {pluginItems}
           <RailItem tooltip={workspacesLabel}>
             <AppRailButton
               itemId="workspaces"
