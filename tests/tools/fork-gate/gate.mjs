@@ -16,7 +16,7 @@ import {
   typeLine
 } from '../win-update-e2e/app-driver.mjs'
 import { silentInstall } from '../win-update-e2e/installer-steps.mjs'
-import { appFiles, dataShape, seed } from './fixtures.mjs'
+import { appFiles, dataShape, findRow, seed } from './fixtures.mjs'
 
 const [officialSetup, forkSetup, reportDir] = process.argv.slice(2).map((arg) => path.resolve(arg))
 if (!process.env.GITHUB_ACTIONS || !reportDir) {
@@ -88,21 +88,6 @@ async function runtime(method, params = {}) {
   const reply = await page.evaluate((call) => window.api.runtime.call(call), { method, params })
   assert.ok(reply.ok, `${method}: ${JSON.stringify(reply.error)}`)
   return reply.result
-}
-function findRow(value, sessionId) {
-  if (typeof value !== 'object' || value === null) {
-    return null
-  }
-  if (value.orcaSessionId === sessionId) {
-    return value
-  }
-  for (const child of Object.values(value)) {
-    const found = findRow(child, sessionId)
-    if (found) {
-      return found
-    }
-  }
-  return null
 }
 const agentRow = async (sessionId) => findRow(await runtime('worktree.ps'), sessionId)
 const closedThread = async (id) =>
@@ -479,6 +464,18 @@ await check('start page: a new workspace picked there is where its chat is', asy
   const started = await sendStartPage(opened)
   assert.notEqual(started.workspaceId, worktreeId)
   await shot('11-new-workspace-chat')
+})
+await check('start page: discarded, it closes and its text is gone', async () => {
+  const start = { projectId: repo.id, workspaceId: worktreeId, text: 'reply: Discard me' }
+  const opened = await norca('norca.startChat', { ...start, agent: 'claude' })
+  await startPage.getByText('reply: Discard me').waitFor()
+  const saved = () =>
+    page.evaluate(() => JSON.stringify(Object.entries(localStorage)).includes('Discard me'))
+  await until(saved, 'the saved draft')
+  assert.equal((await norca('norca.discardStart', { page: opened.page })).state, 'gone')
+  await startPage.waitFor({ state: 'hidden' })
+  await until(async () => !(await saved()), 'the saved draft deleted')
+  assert.equal((await norca('norca.startedChat', { page: opened.page })).state, 'gone')
 })
 await check('custom editor: each half of a split is told its own file and tab', async () => {
   await openChat(oldChat)

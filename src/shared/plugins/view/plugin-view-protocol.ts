@@ -118,6 +118,7 @@ export type PluginViewRequestBody =
   | { kind: 'draft-chat'; draft: PluginChatDraft }
   | { kind: 'start-chat'; start: PluginChatStart }
   | { kind: 'started-chat'; page: string }
+  | { kind: 'discard-start'; page: string }
 
 type PluginViewReplay = {
   tree: PluginDeclarativeNode | null

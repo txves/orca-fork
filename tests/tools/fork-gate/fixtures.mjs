@@ -132,3 +132,19 @@ export function dataShape(userData) {
   }
   return shape
 }
+
+export function findRow(value, sessionId) {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  if (value.orcaSessionId === sessionId) {
+    return value
+  }
+  for (const child of Object.values(value)) {
+    const found = findRow(child, sessionId)
+    if (found) {
+      return found
+    }
+  }
+  return null
+}

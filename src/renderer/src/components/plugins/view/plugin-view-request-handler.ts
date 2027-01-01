@@ -53,6 +53,7 @@ import {
   runBuiltInAction
 } from './plugin-view-host-actions'
 import {
+  discardStart,
   draftChat,
   openChat,
   openProjectSettings,
@@ -304,6 +305,8 @@ export async function handlePluginViewRequest(
       }
       case 'started-chat':
         return { requestId: request.requestId, ok: true, startPage: readStartPage(request.page) }
+      case 'discard-start':
+        return { requestId: request.requestId, ok: true, startPage: discardStart(request.page) }
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)

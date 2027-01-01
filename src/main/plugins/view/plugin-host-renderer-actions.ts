@@ -32,6 +32,7 @@ export type PluginHostRendererActions = {
   draftChat(draft: PluginChatDraft): Promise<void>
   startChat(start: PluginChatStart): Promise<PluginStartPage>
   startedChat(page: string): Promise<PluginStartPage>
+  discardStart(page: string): Promise<PluginStartPage>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
@@ -91,7 +92,8 @@ export function getPluginHostRendererActions(
         openChat: (chat) => ask({ kind: 'open-chat', chat }),
         draftChat: (draft) => ask({ kind: 'draft-chat', draft }),
         startChat: (start) => startPage({ kind: 'start-chat', start }),
-        startedChat: (page) => startPage({ kind: 'started-chat', page })
+        startedChat: (page) => startPage({ kind: 'started-chat', page }),
+        discardStart: (page) => startPage({ kind: 'discard-start', page })
       }
     : null
 }

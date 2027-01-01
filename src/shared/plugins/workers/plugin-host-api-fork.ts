@@ -165,6 +165,18 @@ export const PLUGIN_FORK_API = {
     params: startedChatParams,
     result: pluginStartPageSchema
   }),
+  'norca.discardStart': spec({
+    summary:
+      'Norca only: closes a page `norca.startChat` opened and deletes its unsent text. A page being sent stays.',
+    since: 0,
+    proposed: true,
+    scope: 'desktop',
+    capability: 'agent:launch',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: startedChatParams,
+    result: pluginStartPageSchema
+  }),
   'norca.openProjectSettings': spec({
     summary: "Norca only: opens a project's page in Orca's settings.",
     since: 0,

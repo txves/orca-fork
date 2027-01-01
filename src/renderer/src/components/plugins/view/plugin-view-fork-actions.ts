@@ -13,11 +13,13 @@ import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-ch
 import { readStartPageChat } from '@/lib/workspace/creation/start-page-chats'
 import type { ComposerModalData } from '@/components/new-workspace/composer/composer-modal-data'
 import { reopenStartPage } from '@/components/start-page/start-page-drafts'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import {
   findStartPage,
+  isStartPageHandingOver,
   shownStartPage,
   startPageDraftScope
 } from '@/store/slices/ui/start-page-state'
@@ -136,4 +138,18 @@ export function readStartPage(page: string): PluginStartPage {
     return { page, state: 'starting' }
   }
   return { page, state: findStartPage(useAppStore.getState().startPages, page) ? 'open' : 'gone' }
+}
+
+/** Closing the page drops its saved text too. What was sent from it is still on its way, so that page stays. */
+export function discardStart(page: string): PluginStartPage {
+  const { startPages, pendingWorktreeCreations } = useAppStore.getState()
+  const open = findStartPage(startPages, page)
+  if (
+    open &&
+    readStartPageChat(page) === undefined &&
+    !isStartPageHandingOver(open, pendingWorktreeCreations)
+  ) {
+    appStoreActions.closeStartPage(open.id)
+  }
+  return readStartPage(page)
 }

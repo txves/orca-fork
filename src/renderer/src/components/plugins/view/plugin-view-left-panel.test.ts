@@ -120,9 +120,12 @@ it('opens the new-thread page filled in, shows it again, and names the chat it b
   await open(page)
   expect(shown()?.id).toBe(first)
 
+  const discard = (name: string) =>
+    handlePluginViewRequest({ requestId: '1', kind: 'discard-start', page: name })
   const launch = Promise.resolve({ kind: 'structured', sessionId: 's1' } as const)
   noteStartPageChat(page, 'w2', launch)
-  expect(await became(page)).toMatchObject({ startPage: { state: 'starting' } })
+  expect(await discard(page)).toMatchObject({ startPage: { state: 'starting' } })
+  expect(shown()?.id).toBe(first)
   await launch
   expect(await became(page)).toMatchObject({
     startPage: { state: 'started', chat: { sessionId: 's1', workspaceId: 'w2' } }
@@ -139,4 +142,9 @@ it('opens the new-thread page filled in, shows it again, and names the chat it b
     await open()
     expect(shown()?.data).toMatchObject({ resumed: { agent: { agent, surface: 'chat' } } })
   }
+
+  const unsent = await open()
+  const other = (unsent.ok && unsent.startPage?.page) || ''
+  expect(await discard(other)).toMatchObject({ startPage: { page: other, state: 'gone' } })
+  expect(await became(other)).toMatchObject({ startPage: { state: 'gone' } })
 })
