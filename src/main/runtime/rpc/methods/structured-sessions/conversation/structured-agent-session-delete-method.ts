@@ -1,5 +1,6 @@
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
+import { NORCA_PLUGIN_KEY } from '#shared/plugins/workers/plugin-host-api-fork'
 import { OptionsParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { deleteOrcaChat } from '../../../../../native-chat/chat-deletion/orca-chat-delete'
 import { ownerOnly } from '../../bots/access/caller-gates'
@@ -16,7 +17,10 @@ export const STRUCTURED_AGENT_SESSION_DELETE_METHOD = defineLayoutWriteMethod({
   params: OptionsParams,
   handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.delete']> => {
     requireStructuredCapability(ctx)
-    ownerOnly(ctx, 'Only the owner deletes chats, in Orca.')
+    // Fork: Norca passes on the owner's own confirmed delete.
+    if (ctx.plugin?.key !== NORCA_PLUGIN_KEY) {
+      ownerOnly(ctx, 'Only the owner deletes chats, in Orca.')
+    }
     return deleteOrcaChat(ctx.runtime, params.sessionId)
   }
 })

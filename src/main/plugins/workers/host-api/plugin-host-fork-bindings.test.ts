@@ -2,6 +2,15 @@ import { expect, it, vi } from 'vitest'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import { PLUGIN_FORK_HANDLERS } from './plugin-host-fork-bindings'
 import { THREAD_METHODS } from '../../../runtime/rpc/methods/threads/threads'
+import { STRUCTURED_AGENT_SESSION_DELETE_METHOD } from '../../../runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-delete-method'
+
+vi.mock('../../../native-chat/chat-deletion/orca-chat-delete', () => ({
+  deleteOrcaChat: () => ({ outcome: 'deleted' })
+}))
+vi.mock(
+  '../../../runtime/rpc/methods/structured-sessions/creation/structured-agent-session-gate',
+  () => ({ requireStructuredCapability: () => {} })
+)
 
 const call = (pluginId: string, runtimeRpc: unknown, params: unknown) => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fork bindings read only these services and the active scope.
@@ -34,18 +43,27 @@ it('refuses another plugin and any unlisted runtime method', async () => {
   expect(rpc).not.toHaveBeenCalled()
 })
 
-it('lets only Norca, of all plugins, change a thread', () => {
+it('lets only Norca, of all plugins and agents, change a thread and delete a chat', async () => {
   const change = vi.fn(() => 'changed')
   const method = THREAD_METHODS.find(({ name }) => name === 'threads.change')
-  const run = (key: string) => {
-    const context = {
-      caller: { kind: 'local-cli' },
-      plugin: { key, name: key, assertActive: () => {} },
-      runtime: { parts: { threads: { change } } }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only the caller, plugin and threads part.
-    return method?.handler(done.params as never, context as never)
+  const answerLayoutWrite = async (request: () => Promise<object>) => ({
+    ...(await request()),
+    frameSeq: 1
+  })
+  const context = (key?: string) => ({
+    caller: { kind: 'local-cli' },
+    ...(key ? { plugin: { key, name: key, assertActive: () => {} } } : {}),
+    runtime: { parts: { threads: { change }, layout: { answerLayoutWrite } } }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only the caller, plugin and these parts.
+  const run = (key?: string) => method?.handler(done.params as never, context(key) as never)
+  const remove = (key?: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+    STRUCTURED_AGENT_SESSION_DELETE_METHOD.handler({ sessionId: 's' }, context(key) as never)
+  for (const key of ['local.other', undefined]) {
+    expect(() => run(key)).toThrow('Only a person can change threads.')
+    await expect(remove(key)).rejects.toThrow('Only the owner deletes chats')
   }
-  expect(() => run('local.other')).toThrow('Only a person can change threads.')
   expect(run('local.norca')).toBe('changed')
+  await expect(remove('local.norca')).resolves.toEqual({ outcome: 'deleted' })
 })

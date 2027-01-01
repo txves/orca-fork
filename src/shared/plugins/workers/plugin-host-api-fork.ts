@@ -46,6 +46,14 @@ const changeParams = lazyZodSchema(() =>
 const projectParams = lazyZodSchema(() =>
   z.strictObject({ projectId: z.string().min(1).max(4096) })
 )
+const draftParams = lazyZodSchema(() =>
+  z.strictObject({
+    sessionId: z.string().min(1).max(256),
+    workspaceId: z.string().min(1).max(4096),
+    text: z.string().min(1).max(200_000)
+  })
+)
+export type PluginChatDraft = z.output<typeof draftParams>
 const okResult = lazyZodSchema(() => z.object({ ok: z.literal(true) }))
 
 export const PLUGIN_FORK_API = {
@@ -82,6 +90,18 @@ export const PLUGIN_FORK_API = {
     surfaces: WORKER_ONLY,
     params: changeParams,
     result: runtimeAnswer
+  }),
+  'norca.draftChat': spec({
+    summary:
+      "Norca only: adds unsent text to a chat's composer. `agent.launch` leaves a chat's draft to its caller.",
+    since: 0,
+    proposed: true,
+    scope: 'desktop',
+    capability: 'agent:launch',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: draftParams,
+    result: okResult
   }),
   'norca.openProjectSettings': spec({
     summary: "Norca only: opens a project's page in Orca's settings.",

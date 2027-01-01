@@ -8,7 +8,7 @@ import type { PluginDeclarativeNode } from '../declarative/plugin-declarative-ca
 import type { PluginShotAct, PluginShotActResult } from './plugin-shot-acts'
 import type { PluginCommandAliasActionId } from '../contributions/plugin-command-actions'
 import type { PluginPanelActionCall } from '../frames/plugin-frame-bridge'
-import type { PluginActiveTab } from '../workers/plugin-host-api-fork'
+import type { PluginActiveTab, PluginChatDraft } from '../workers/plugin-host-api-fork'
 
 export const PLUGIN_VIEW_REQUEST_CHANNEL = 'plugins:viewRequest'
 export const PLUGIN_VIEW_REPLY_CHANNEL = 'plugins:viewReply'
@@ -105,9 +105,10 @@ export type PluginViewRequestBody =
       workspaceId: string
       wslHosts: readonly PluginViewWslHost[] | null
     }
-  /** Fork: `tabs.readActive` and `norca.openProjectSettings`. */
+  /** Fork: `tabs.readActive`, `norca.openProjectSettings` and `norca.draftChat`. */
   | { kind: 'read-active-tab' }
   | { kind: 'open-project-settings'; projectId: string }
+  | { kind: 'draft-chat'; draft: PluginChatDraft }
 
 type PluginViewReplay = {
   tree: PluginDeclarativeNode | null

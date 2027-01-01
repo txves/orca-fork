@@ -52,7 +52,7 @@ import {
   pluginEditorOpened,
   runBuiltInAction
 } from './plugin-view-host-actions'
-import { openProjectSettings, readActiveTab } from './plugin-view-fork-actions'
+import { draftChat, openProjectSettings, readActiveTab } from './plugin-view-fork-actions'
 import { showLeftPluginPanel } from '../../left-plugin-panel/left-plugin-panel-state'
 
 type Failure = Extract<PluginViewReply, { ok: false }>
@@ -277,6 +277,9 @@ export async function handlePluginViewRequest(
         return { requestId: request.requestId, ok: true, activeTab: readActiveTab() }
       case 'open-project-settings':
         openProjectSettings(request.projectId)
+        return { requestId: request.requestId, ok: true }
+      case 'draft-chat':
+        draftChat(request.draft)
         return { requestId: request.requestId, ok: true }
       case 'end-capture': {
         endPluginShotReplay()

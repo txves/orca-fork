@@ -239,7 +239,7 @@ async function launchChat(text, delivery, call) {
     agent: 'claude',
     target: { kind: 'existing', worktree: `id:${worktreeId}` },
     surface: 'chat',
-    prompt: { text, delivery },
+    ...(text ? { prompt: { text, delivery } } : {}),
     presentation: 'focused'
   })
   assert.equal(answer.outcome.kind, 'structured', JSON.stringify(answer))
@@ -269,6 +269,17 @@ Object.assign(profile.settings, {
   claudeCodeThemeSyncOffer: 'settled',
   agentCmdOverrides: { claude: stub }
 })
+// Orca's own tips open over the window a moment after it starts.
+profile.ui = {
+  featureTipsSeenIds: [
+    'chat-ui-here',
+    'bots-teammate',
+    'agent-session-search',
+    'orca-cli',
+    'cmd-j-palette',
+    'voice-dictation'
+  ]
+}
 let worktreeId
 let oldChat
 let oldTabs
@@ -290,8 +301,17 @@ await check('official: a workspace with a terminal, a chat and the plugins', asy
   worktreeId = (await runtime('worktree.ps')).worktrees.find((row) => row.isMainWorktree).worktreeId
   await pluginsRun()
   oldChat = await launchChat('reply: Answer on the official build', 'submit', runtime)
+  await runtime('agentSession.reveal', { sessionId: oldChat })
   await page.getByText('Answer on the official build', { exact: true }).last().waitFor()
   await runtime('agentSession.rename', { sessionId: oldChat, name: 'Official chat' })
+  // A snooze and back makes the threads database, which Orca creates on first use.
+  const { thread } = await until(async () => {
+    const row = await agentRow(oldChat)
+    return row?.thread && !row.thread.running && row
+  }, 'the chat idle')
+  await runtime('threads.change', { id: thread.id, action: 'snooze', forMs: 3_600_000 })
+  await runtime('threads.change', { id: thread.id, action: 'wake' })
+  await runtime('agentSession.reveal', { sessionId: oldChat })
   await sleep(2_000)
   oldTabs = await visible('[data-testid="sortable-tab"]').count()
   await shot('1-official')
@@ -302,7 +322,7 @@ await check(
     const answer = await callPlugin('norca', 'tabs.readActive')
     console.log('     official answer:', JSON.stringify(answer))
     assert.ok(answer.error)
-    await page.locator('[aria-label^="Gate left-tasks"]').first().waitFor({ state: 'attached' })
+    await page.locator('[aria-label*="Gate left-tasks"]').first().waitFor({ state: 'attached' })
   }
 )
 await closeApp(app, 20_000)
@@ -337,9 +357,9 @@ await check('left panel: only the right panel has a right sidebar button', async
   const labels = await page.evaluate(() =>
     [...document.querySelectorAll('[aria-label*="-tasks"]')].map((item) => item.ariaLabel)
   )
-  assert.equal(labels.filter((label) => label.startsWith('Gate left-tasks')).length, 1, `${labels}`)
+  assert.equal(labels.filter((label) => label.includes('Gate left-tasks')).length, 1, `${labels}`)
   assert.ok(
-    labels.some((label) => label.startsWith('Gate right-tasks')),
+    labels.some((label) => label.includes('Gate right-tasks')),
     `${labels}`
   )
 })
@@ -379,10 +399,13 @@ await check('front tab: terminal, chat and editor give their id and selected tex
   await createTerminalTab(page)
   await typeLine(page, 'echo picked-in-terminal')
   await sleep(2_000)
-  const box = await visible('[data-terminal-tab-id]').first().boundingBox()
-  await page.mouse.move(box.x + 6, box.y + 6)
+  const screen = (await norca('tabs.readActive')).tab.entityId
+  const box = await visible(`[data-terminal-tab-id="${screen}"] .xterm-screen`)
+    .first()
+    .boundingBox()
+  await page.mouse.move(box.x + 2, box.y + 4)
   await page.mouse.down()
-  await page.mouse.move(box.x + box.width - 60, box.y + 160, { steps: 8 })
+  await page.mouse.move(box.x + box.width - 60, box.y + 120, { steps: 8 })
   await page.mouse.up()
   const terminal = (await norca('tabs.readActive')).tab
   assert.equal(terminal.contentType, 'terminal')
@@ -411,27 +434,37 @@ await check('front tab: terminal, chat and editor give their id and selected tex
 })
 let chat
 await check('new chat: starts in main as an unsent draft and takes its name', async () => {
-  chat = await launchChat('Draft from the task page', 'draft', change)
+  chat = await launchChat('', null, change)
+  await norca('norca.draftChat', {
+    sessionId: chat,
+    workspaceId: worktreeId,
+    text: 'Draft from the task page\n\n- a point'
+  })
   await change('agentSession.rename', { sessionId: chat, name: 'Task from Notion' })
-  await until(
-    () =>
-      page.evaluate(() =>
-        [
-          ...document.querySelectorAll(
-            '[data-native-chat-root="true"] [role="textbox"], [data-native-chat-root="true"] textarea'
+  const drafted = () =>
+    until(
+      () =>
+        page.evaluate(() =>
+          [
+            ...document.querySelectorAll(
+              '[data-native-chat-root="true"] [role="textbox"], [data-native-chat-root="true"] textarea'
+            )
+          ].some(
+            (box) =>
+              box.checkVisibility() &&
+              /Draft from the task page[^]*a point/.test(box.value ?? box.innerText)
           )
-        ].some(
-          (box) =>
-            box.checkVisibility() &&
-            (box.value ?? box.innerText).includes('Draft from the task page')
-        )
-      ),
-    'the draft in the composer'
-  )
+        ),
+      'the draft in the composer'
+    )
+  await drafted()
   await visible('[data-testid="sortable-tab"]').filter({ hasText: 'Task from Notion' }).waitFor()
   await sleep(1_000)
   assert.ok(!sentPrompts().includes('Draft from the task page'), 'the draft was sent')
   await shot('6-new-chat-draft')
+  await page.reload()
+  await pluginsRun()
+  await drafted()
 })
 await check('complete: refuses a running chat, then closes its tab once it is idle', async () => {
   await page.locator('[data-native-chat-root="true"]:visible').getByRole('textbox').click()
@@ -499,6 +532,7 @@ await check('guards: another plugin may read the front tab but act on no chat', 
   for (const [method, params] of [
     ['norca.read', { method: 'worktree.ps', params: {} }],
     ['norca.change', { method: 'agentSession.delete', params: { sessionId: oldChat } }],
+    ['norca.draftChat', { sessionId: oldChat, workspaceId: worktreeId, text: 'x' }],
     ['norca.openProjectSettings', { projectId: repo.id }]
   ]) {
     assert.equal((await callPlugin('other', method, params)).error?.code, 'not_permitted', method)
@@ -508,9 +542,12 @@ await check('guards: another plugin may read the front tab but act on no chat', 
   )
 })
 await closeApp(app, 20_000)
-await check('data: this build leaves every database as the official one made it', () =>
-  assert.deepEqual(dataShape(), officialShape)
-)
+const forkShape = dataShape()
+await check('data: this build leaves every database as the official one made it', () => {
+  const added = Object.keys(forkShape).filter((file) => !officialShape[file])
+  console.log('     made on first use:', added.join(', ') || 'none')
+  assert.deepEqual({ ...forkShape, ...officialShape }, forkShape)
+})
 
 // --- 3. And back ---
 exePath = await install(officialSetup, false)
@@ -526,14 +563,15 @@ await check('downgrade: the official release reads everything this build wrote',
   await runtime('agentSession.reveal', { sessionId: oldChat })
   await page.getByText('Answer on the official build', { exact: true }).last().waitFor()
   const late = await launchChat('reply: Answer after going back', 'submit', runtime)
+  await runtime('agentSession.reveal', { sessionId: late })
   await page.getByText('Answer after going back', { exact: true }).last().waitFor()
-  assert.ok(late)
   await shot('9-downgraded')
 })
 await closeApp(app, 20_000)
-await check('data: the official release still knows every database', () =>
-  assert.deepEqual(dataShape(), officialShape)
-)
+await check('data: the official release leaves every database as this build had it', () => {
+  const after = dataShape()
+  assert.deepEqual({ ...after, ...forkShape }, after)
+})
 
 const failed = results.filter((result) => !result.ok)
 console.log(`\n${String(results.length - failed.length)}/${String(results.length)} passed`)

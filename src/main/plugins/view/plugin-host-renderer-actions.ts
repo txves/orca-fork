@@ -4,7 +4,7 @@ import {
   type PluginViewWslHost,
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
-import type { PluginActiveTab } from '#shared/plugins/workers/plugin-host-api-fork'
+import type { PluginActiveTab, PluginChatDraft } from '#shared/plugins/workers/plugin-host-api-fork'
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -22,6 +22,7 @@ export type PluginHostRendererActions = {
   openWslHostWorkspace(workspaceId: string, wslHosts: WslHosts): Promise<void>
   readActiveTab(): Promise<PluginActiveTab | null>
   openProjectSettings(projectId: string): Promise<void>
+  draftChat(draft: PluginChatDraft): Promise<void>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
@@ -70,7 +71,8 @@ export function getPluginHostRendererActions(
         openWslHostWorkspace: (workspaceId, wslHosts) =>
           ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts }),
         readActiveTab: async () => (await answer({ kind: 'read-active-tab' })).activeTab ?? null,
-        openProjectSettings: (projectId) => ask({ kind: 'open-project-settings', projectId })
+        openProjectSettings: (projectId) => ask({ kind: 'open-project-settings', projectId }),
+        draftChat: (draft) => ask({ kind: 'draft-chat', draft })
       }
     : null
 }

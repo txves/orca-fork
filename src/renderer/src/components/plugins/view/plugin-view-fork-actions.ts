@@ -1,9 +1,14 @@
-import type { PluginActiveTab } from '#shared/plugins/workers/plugin-host-api-fork'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/chat-pane-address'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { PluginActiveTab, PluginChatDraft } from '#shared/plugins/workers/plugin-host-api-fork'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useAppStore } from '@/store/index'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 
-/** Fork: what `tabs.readActive` and `norca.openProjectSettings` do in this window. */
+/** Fork: what `tabs.readActive`, `norca.openProjectSettings` and `norca.draftChat` do in this window. */
 
 /** xterm draws its own selection; a copy event is how it hands that text out, and writes nothing to the clipboard. */
 function terminalSelection(tabId: string): string {
@@ -52,4 +57,13 @@ export function openProjectSettings(projectId: string): void {
   const store = useAppStore.getState()
   store.openSettingsTarget({ pane: 'repo', repoId: projectId })
   store.openSettingsPage()
+}
+
+/** Held by the draft store, so it also reaches a chat whose tab has not been drawn yet. */
+export function draftChat({ sessionId, workspaceId, text }: PluginChatDraft): void {
+  appendNativeChatDraftCache(structuredAgentSessionDraftScopeKey(sessionId), text, {
+    workspaceId,
+    executionHostId: LOCAL_EXECUTION_HOST_ID
+  })
+  requestNativeChatComposerFocus(structuredAgentSessionTabId(sessionId), { revealDraft: true })
 }

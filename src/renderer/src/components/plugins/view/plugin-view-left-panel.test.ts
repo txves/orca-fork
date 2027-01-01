@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useLeftPluginPanelStore } from '@/components/left-plugin-panel/left-plugin-panel-state'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { handlePluginViewRequest } from './plugin-view-request-handler'
 
 const plugin = (panelId: string) => ({
@@ -41,4 +43,13 @@ it.each([
   )
   expect(useAppStore.getState().sidebarOpen).toBe(!left)
   expect(useAppStore.getState().rightSidebarOpen).toBe(!left)
+})
+
+it("puts a chat's draft in its composer before the tab is drawn", async () => {
+  const draft = { sessionId: 's1', workspaceId: 'w1', text: 'First line\n\n- a point' }
+  expect(await handlePluginViewRequest({ requestId: '1', kind: 'draft-chat', draft })).toEqual({
+    requestId: '1',
+    ok: true
+  })
+  expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey('s1'))).toBe(draft.text)
 })
