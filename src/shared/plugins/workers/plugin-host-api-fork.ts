@@ -13,7 +13,7 @@ const runtimeAnswer = lazyZodSchema(() => z.unknown())
 
 export const pluginActiveTabSchema = lazyZodSchema(() =>
   z.object({
-    /** Stable across restarts: a terminal's UUID, or an editor's file path. */
+    /** Names this tab until it is closed, restarts included. */
     id: z.string(),
     /** What the tab shows: a terminal tab id, file path or chat session id. */
     entityId: z.string(),

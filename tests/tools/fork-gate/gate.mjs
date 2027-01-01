@@ -187,12 +187,13 @@ async function install(setup, expectFork) {
   assert.deepEqual(appFiles(exePath), files, 'the installer was still copying')
   return exePath
 }
-/** The version and tables of every database Orca owns; Chromium keeps its own per plugin and GPU. */
+/** The version and tables of every database Orca owns; Chromium keeps its own per plugin and GPU. Indexes stay out:
+ *  Orca adds some half a minute after a start. */
 function dataShape() {
   const shape = {}
   // SQLite keeps its own statistics in `sqlite_` tables, and makes them whenever it likes.
   const tables =
-    "SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY sql"
+    "SELECT sql FROM sqlite_schema WHERE type != 'index' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY sql"
   for (const file of readdirSync(userData, { recursive: true })) {
     const full = path.join(userData, file)
     if (/^(Partitions|GPUPersistentCache)\b/.test(file) || !/\.(db|sqlite3?)$/.test(file)) {
@@ -438,7 +439,7 @@ await check('front tab: terminal, chat and editor give their id and selected tex
     return tab.contentType === 'editor' && tab.selectedText && tab
   }, 'text selected in the editor')
   assert.match(editor.selectedText, /selected in the editor/)
-  assert.match(editor.id, /gate\.txt/)
+  assert.match(editor.entityId, /gate\.txt/)
 })
 let chat
 await check('new chat: starts in main as an unsent draft and takes its name', async () => {
@@ -550,6 +551,21 @@ await check('guards: another plugin may read the front tab but act on no chat', 
   assert.ok(
     (await callPlugin('norca', 'norca.change', { method: 'worktree.rm', params: {} })).error
   )
+})
+await check('front tab: keeps its id, and the left panel its place, after a restart', async () => {
+  await norca('editor.open', { workspaceId: worktreeId, path: 'gate.txt' })
+  const front = async () => (await norca('tabs.readActive')).tab
+  const before = await until(async () => {
+    const tab = await front()
+    return tab?.contentType === 'editor' && tab
+  }, 'the editor in front')
+  await sleep(2_000)
+  await closeApp(app, 20_000)
+  app = await launch(exePath)
+  await pluginsRun()
+  assert.equal((await until(front, 'a tab in front', 60_000)).id, before.id)
+  const button = page.getByRole('button', { name: 'Gate left-tasks', exact: true })
+  assert.equal(await button.getAttribute('aria-pressed'), 'true')
 })
 await closeApp(app, 20_000)
 const forkShape = dataShape()
