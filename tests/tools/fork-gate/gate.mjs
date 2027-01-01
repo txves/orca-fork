@@ -156,6 +156,14 @@ function findRow(value, sessionId) {
 const agentRow = async (sessionId) => findRow(await runtime('worktree.ps'), sessionId)
 const closedThread = async (id) =>
   (await runtime('threads.list')).threads.find((thread) => thread.id === id) ?? null
+/** Orca lists the chats of an earlier run a few seconds after it starts. */
+const named = (sessionId, name) =>
+  until(async () => {
+    const closed = (await runtime('threads.list')).threads.find(
+      (thread) => thread.chatSessionId === sessionId
+    )
+    return ((await agentRow(sessionId))?.conversationName ?? closed?.title) === name
+  }, `a chat named ${name}`)
 const visible = (selector) => page.locator(`${selector}:visible`)
 const chatTab = (title) =>
   visible('[data-testid="sortable-tab"]').filter({ hasText: title }).first()
@@ -348,7 +356,7 @@ await check('upgrade: keeps the workspace, terminal, chat and plugin approval', 
     `${String(oldTabs)} tabs`,
     60_000
   )
-  assert.equal((await agentRow(oldChat))?.conversationName, 'Official chat')
+  await named(oldChat, 'Official chat')
   await shot('2-upgraded')
 })
 await check('left panel: opens from its own rail button in place of the list', async () => {
@@ -582,10 +590,8 @@ await check('downgrade: the official release reads everything this build wrote',
   await dismissOverlays(page)
   await pluginsRun()
   await visible('[data-testid="sortable-tab"]').first().waitFor({ timeout: 60_000 })
-  assert.equal((await agentRow(oldChat))?.conversationName, 'Official chat')
-  const named =
-    (await agentRow(chat))?.conversationName ?? JSON.stringify(await runtime('threads.list'))
-  assert.match(named, /Task from Notion/)
+  await named(oldChat, 'Official chat')
+  await named(chat, 'Task from Notion')
   await chatTab('Official chat').click()
   await page.getByText('Answer on the official build', { exact: true }).last().waitFor()
   await launchChat('reply: Answer after going back', 'submit', runtime)
