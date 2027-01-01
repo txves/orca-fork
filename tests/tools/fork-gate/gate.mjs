@@ -109,7 +109,9 @@ function writePlugin(id, panels) {
         entry: `${panel}.html`,
         ui: 'html',
         whenHidden: 'keep'
-      }))
+      })),
+      // A status bar item keeps the worker running from the start.
+      statusBarItems: [{ id: 'gate-status', text: `Gate ${id}`, icon: 'database' }]
     },
     capabilities: ['workspace:read', 'workspace:write', 'agent:launch'].map((kind) => ({ kind }))
   }
@@ -180,12 +182,15 @@ async function install(setup, expectFork) {
   assert.deepEqual(appFiles(exePath), files, 'the installer was still copying')
   return exePath
 }
-/** Every database's version and tables, and the top-level keys of the JSON state. */
+/** The version and tables of every database Orca owns; Chromium keeps its own per plugin and GPU. */
 function dataShape() {
   const shape = {}
   for (const file of readdirSync(userData, { recursive: true })) {
     const full = path.join(userData, file)
-    if (!/\.(db|sqlite3?)$/.test(file) || !statSync(full).isFile()) {
+    if (/^(Partitions|GPUPersistentCache)\b/.test(file) || !/\.(db|sqlite3?)$/.test(file)) {
+      continue
+    }
+    if (!statSync(full).isFile()) {
       continue
     }
     const db = new DatabaseSync(full, { readOnly: true })
@@ -274,6 +279,12 @@ let app = await launch(exePath, profile)
 await check('official: a workspace with a terminal, a chat and the plugins', async () => {
   await dismissOverlays(page)
   await approvePlugins()
+  // The start page is in front; the repository's own checkout is the workspace under test.
+  await page.getByText('main', { exact: true }).first().click()
+  await visible('[data-terminal-tab-id]')
+    .or(page.getByRole('button', { name: 'New tab' }))
+    .first()
+    .waitFor()
   await ensureTerminal(page, { timeoutMs: 120_000 })
   await typeLine(page, 'echo made-by-official')
   worktreeId = (await runtime('worktree.ps')).worktrees.find((row) => row.isMainWorktree).worktreeId
@@ -291,7 +302,7 @@ await check(
     const answer = await callPlugin('norca', 'tabs.readActive')
     console.log('     official answer:', JSON.stringify(answer))
     assert.ok(answer.error)
-    await page.locator('[aria-label="Gate left-tasks"]').first().waitFor({ state: 'attached' })
+    await page.locator('[aria-label^="Gate left-tasks"]').first().waitFor({ state: 'attached' })
   }
 )
 await closeApp(app, 20_000)
@@ -323,8 +334,14 @@ await check('left panel: opens from its own rail button in place of the list', a
   await shot('3-left-panel')
 })
 await check('left panel: only the right panel has a right sidebar button', async () => {
-  assert.equal(await page.locator('[aria-label="Gate left-tasks"]').count(), 1)
-  assert.ok((await page.locator('[aria-label="Gate right-tasks"]').count()) >= 1)
+  const labels = await page.evaluate(() =>
+    [...document.querySelectorAll('[aria-label*="-tasks"]')].map((item) => item.ariaLabel)
+  )
+  assert.equal(labels.filter((label) => label.startsWith('Gate left-tasks')).length, 1, `${labels}`)
+  assert.ok(
+    labels.some((label) => label.startsWith('Gate right-tasks')),
+    `${labels}`
+  )
 })
 await check('left panel: drags wider, and keeps its width and place after a reload', async () => {
   const edge = async () =>
