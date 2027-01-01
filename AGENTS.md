@@ -89,3 +89,15 @@ In a shared clone, fetch just the ref you need with `git fetch --no-tags origin 
 To find lines matching any of several literal names in one commit, search once with `git grep -nF -e parsePaneKey -e getWorkspaceSession HEAD -- src/main/`. For a longer list, `git grep -nF -f - HEAD -- src/main/` reads one name per line from stdin.
 
 To list files whose contents match a pattern across local commits, try `git rev-list --max-count=6 HEAD | pnpm -s history:grep 'runtime-electron-ratchet' config/scripts`. It reads one full commit ID per line and prints one JSON result per commit, reusing matches in unchanged files.
+
+# Fork: Official Files To Give Back (temporary)
+
+This fork changes 30 official files (+271/−60 on v1.4.329, not counting this section). Do the items below at the next rebase onto a stable release, in the same build. Once they are done and the fork gate passes, **delete this whole section** in that commit, so `AGENTS.md` matches upstream again.
+
+1. **One generic fork request.** `plugin-view-protocol.ts`, `plugin-view-reply-schema.ts`, `plugin-host-renderer-actions.ts` and `plugin-view-request-handler.ts` list each fork request kind (`read-active-tab`, `open-project-settings`, `open-chat`, `draft-chat`, `start-chat`, `started-chat`, `discard-start`). Keep one `fork` kind with a JSON payload there, and parse and dispatch it in the fork's own `plugin-host-api-fork.ts`, `plugin-host-fork-bindings.ts` and `plugin-view-fork-actions.ts`. Still validate the payload and the reply with zod. Saves about 75 lines in official files.
+2. **Drop `tabs.readActive`.** No plugin calls it; editors use `panel.editorFile`. Remove the `read-active-tab` request, its binding and its gate check.
+3. **Restore three files to upstream:**
+   - `AppRailButton.tsx`: cast the item id in `LeftPluginRailButtons.tsx` instead of widening the prop type.
+   - `plugin-custom-editor-host.ts` and `plugin-custom-editor-host-types.ts`: add `readFile` to the channel in `PluginCustomEditorFrame.tsx`. Keep the channel object's identity stable.
+
+Conflicts are most likely where upstream edits often: the main window updater, `AppWorkspaceShell`, `AppRail`, `start-thread`, `use-start-page-placement`, `use-start-page` and `worktree-creation-structured-session`. Check those first after a rebase.
