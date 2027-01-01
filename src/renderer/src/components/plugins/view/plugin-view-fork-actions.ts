@@ -106,7 +106,10 @@ export function startChat(start: PluginChatStart): PluginStartPage | null {
     resumed: {
       places: { [`${LOCAL_EXECUTION_HOST_ID} ${start.projectId}`]: start.workspaceId },
       command: '',
-      projectless: false
+      projectless: false,
+      ...(start.agent && store.settings.defaultTuiAgent === 'blank'
+        ? { agent: { agent: start.agent } }
+        : {})
     },
     telemetrySource: 'unknown'
   }

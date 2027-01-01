@@ -441,7 +441,13 @@ async function sendStartPage(opened) {
   return became.chat
 }
 await check("start page: opens in main with the task's text, and names its chat", async () => {
-  const start = { projectId: repo.id, workspaceId: worktreeId, text: 'reply: From the start page' }
+  const start = {
+    projectId: repo.id,
+    workspaceId: worktreeId,
+    text: 'reply: From the start page',
+    // This profile's default is Blank Terminal.
+    agent: 'claude'
+  }
   const opened = await norca('norca.startChat', start)
   assert.equal(opened.state, 'open')
   await startPage.getByText('reply: From the start page').waitFor()
@@ -462,7 +468,8 @@ await check('start page: a new workspace picked there is where its chat is', asy
   const opened = await norca('norca.startChat', {
     projectId: repo.id,
     workspaceId: worktreeId,
-    text: 'reply: From a new workspace'
+    text: 'reply: From a new workspace',
+    agent: 'claude'
   })
   await startPage.getByRole('button', { name: /^Where: / }).click()
   await page
@@ -472,9 +479,11 @@ await check('start page: a new workspace picked there is where its chat is', asy
   const started = await sendStartPage(opened)
   assert.notEqual(started.workspaceId, worktreeId)
   await shot('11-new-workspace-chat')
-  await openChat(oldChat)
 })
 await check('custom editor: each half of a split is told its own file and tab', async () => {
+  await openChat(oldChat)
+  // Orca opens its list to show a new workspace.
+  await rail.click()
   const files = ['same.gate-norca', 'copy/same.gate-norca']
   const tabs = []
   for (const file of files) {

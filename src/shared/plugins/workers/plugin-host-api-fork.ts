@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { pluginAgentSchema } from './plugin-host-api-workspace-methods'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /** Methods only the txves/orca-fork build has. `proposed` offers them to development plugins alone and keeps them
@@ -62,6 +63,8 @@ const startChatParams = lazyZodSchema(() =>
     /** The workspace picked on the page; the user can pick another or a new one there. */
     workspaceId: z.string().min(1).max(4096),
     text: z.string().max(200_000),
+    /** Used where Orca's default is Blank Terminal, whose page has no place for the text. */
+    agent: pluginAgentSchema.optional(),
     /** A page this method opened before: shown again, as it was left, while it exists. */
     page: startPageId.optional()
   })

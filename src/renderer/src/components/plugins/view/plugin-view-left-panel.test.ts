@@ -73,7 +73,12 @@ it("puts a chat's draft in its composer before the tab is drawn", async () => {
 })
 
 it('opens the new-thread page filled in, shows it again, and names the chat it became', async () => {
-  const start = { projectId: 'p1', workspaceId: 'p1::D:/work', text: 'Read the notes' }
+  const start = {
+    projectId: 'p1',
+    workspaceId: 'p1::D:/work',
+    text: 'Read the notes',
+    agent: 'claude' as const
+  }
   const open = (page?: string) =>
     handlePluginViewRequest({
       requestId: '1',
@@ -95,6 +100,7 @@ it('opens the new-thread page filled in, shows it again, and names the chat it b
     initialPrompt: 'Read the notes',
     resumed: { places: { 'local p1': 'p1::D:/work' } }
   })
+  expect(shown()?.data.resumed).not.toHaveProperty('agent')
 
   const first = shown()?.id
   await open(page)
@@ -108,4 +114,11 @@ it('opens the new-thread page filled in, shows it again, and names the chat it b
     startPage: { state: 'started', chat: { sessionId: 's1', workspaceId: 'w2' } }
   })
   expect(await became('another')).toMatchObject({ startPage: { state: 'gone' } })
+
+  // Blank Terminal's page has no place for the text.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the page actions read only these settings.
+  const blank = { experimentalUnifiedSidebar: true, defaultTuiAgent: 'blank' } as never
+  useAppStore.setState({ settings: blank })
+  await open()
+  expect(shown()?.data).toMatchObject({ resumed: { agent: { agent: 'claude' } } })
 })
