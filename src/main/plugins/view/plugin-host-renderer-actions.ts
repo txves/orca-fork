@@ -4,7 +4,11 @@ import {
   type PluginViewWslHost,
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
-import type { PluginActiveTab, PluginChatDraft } from '#shared/plugins/workers/plugin-host-api-fork'
+import type {
+  PluginActiveTab,
+  PluginChat,
+  PluginChatDraft
+} from '#shared/plugins/workers/plugin-host-api-fork'
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -22,6 +26,7 @@ export type PluginHostRendererActions = {
   openWslHostWorkspace(workspaceId: string, wslHosts: WslHosts): Promise<void>
   readActiveTab(): Promise<PluginActiveTab | null>
   openProjectSettings(projectId: string): Promise<void>
+  openChat(chat: PluginChat): Promise<void>
   draftChat(draft: PluginChatDraft): Promise<void>
 }
 
@@ -72,6 +77,7 @@ export function getPluginHostRendererActions(
           ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts }),
         readActiveTab: async () => (await answer({ kind: 'read-active-tab' })).activeTab ?? null,
         openProjectSettings: (projectId) => ask({ kind: 'open-project-settings', projectId }),
+        openChat: (chat) => ask({ kind: 'open-chat', chat }),
         draftChat: (draft) => ask({ kind: 'draft-chat', draft })
       }
     : null

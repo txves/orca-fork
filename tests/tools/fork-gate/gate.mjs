@@ -157,6 +157,11 @@ const agentRow = async (sessionId) => findRow(await runtime('worktree.ps'), sess
 const closedThread = async (id) =>
   (await runtime('threads.list')).threads.find((thread) => thread.id === id) ?? null
 const visible = (selector) => page.locator(`${selector}:visible`)
+const chatTab = (title) =>
+  visible('[data-testid="sortable-tab"]').filter({ hasText: title }).first()
+const openChat = (sessionId) => norca('norca.openChat', { sessionId, workspaceId: worktreeId })
+const frontIs = (entityId, message) =>
+  until(async () => (await norca('tabs.readActive')).tab?.entityId === entityId, message)
 const sentPrompts = () => (existsSync(inputsLog) ? readFileSync(inputsLog, 'utf8') : '')
 
 // --- Install and data evidence ---
@@ -185,6 +190,9 @@ async function install(setup, expectFork) {
 /** The version and tables of every database Orca owns; Chromium keeps its own per plugin and GPU. */
 function dataShape() {
   const shape = {}
+  // SQLite keeps its own statistics in `sqlite_` tables, and makes them whenever it likes.
+  const tables =
+    "SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY sql"
   for (const file of readdirSync(userData, { recursive: true })) {
     const full = path.join(userData, file)
     if (/^(Partitions|GPUPersistentCache)\b/.test(file) || !/\.(db|sqlite3?)$/.test(file)) {
@@ -194,10 +202,7 @@ function dataShape() {
       continue
     }
     const db = new DatabaseSync(full, { readOnly: true })
-    shape[file] = [
-      db.prepare('PRAGMA user_version').get(),
-      db.prepare('SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY sql').all()
-    ]
+    shape[file] = [db.prepare('PRAGMA user_version').get(), db.prepare(tables).all()]
     db.close()
   }
   return shape
@@ -301,7 +306,8 @@ await check('official: a workspace with a terminal, a chat and the plugins', asy
   worktreeId = (await runtime('worktree.ps')).worktrees.find((row) => row.isMainWorktree).worktreeId
   await pluginsRun()
   oldChat = await launchChat('reply: Answer on the official build', 'submit', runtime)
-  await runtime('agentSession.reveal', { sessionId: oldChat })
+  // `launch` opens the tab behind the terminal; only a click brings it to the front on this release.
+  await chatTab('Answer on').click()
   await page.getByText('Answer on the official build', { exact: true }).last().waitFor()
   await runtime('agentSession.rename', { sessionId: oldChat, name: 'Official chat' })
   // A snooze and back makes the threads database, which Orca creates on first use.
@@ -311,7 +317,7 @@ await check('official: a workspace with a terminal, a chat and the plugins', asy
   }, 'the chat idle')
   await runtime('threads.change', { id: thread.id, action: 'snooze', forMs: 3_600_000 })
   await runtime('threads.change', { id: thread.id, action: 'wake' })
-  await runtime('agentSession.reveal', { sessionId: oldChat })
+  await chatTab('Official chat').waitFor()
   await sleep(2_000)
   oldTabs = await visible('[data-testid="sortable-tab"]').count()
   await shot('1-official')
@@ -411,7 +417,9 @@ await check('front tab: terminal, chat and editor give their id and selected tex
   assert.equal(terminal.contentType, 'terminal')
   assert.match(terminal.selectedText, /picked-in-terminal/)
 
-  await change('agentSession.reveal', { sessionId: oldChat })
+  // The chat's tab is behind the terminal here, as it is when a task's chat is clicked in the panel.
+  await openChat(oldChat)
+  await frontIs(oldChat, 'the open chat in front')
   const answer = page.getByText('Answer on the official build', { exact: true }).last()
   await answer.waitFor()
   await answer.click({ clickCount: 3 })
@@ -493,8 +501,9 @@ await check('complete: refuses a running chat, then closes its tab once it is id
   assert.equal(closed.chatSessionId, chat)
 })
 await check('open: brings a completed chat back in a tab', async () => {
-  await change('agentSession.reveal', { sessionId: chat })
-  await visible('[data-testid="sortable-tab"]').filter({ hasText: 'Task from Notion' }).waitFor()
+  await openChat(chat)
+  await chatTab('Task from Notion').waitFor()
+  await frontIs(chat, 'the completed chat in front')
 })
 await check('snooze: hides a chat until a date years away', async () => {
   const { thread } = await until(async () => {
@@ -532,6 +541,7 @@ await check('guards: another plugin may read the front tab but act on no chat', 
   for (const [method, params] of [
     ['norca.read', { method: 'worktree.ps', params: {} }],
     ['norca.change', { method: 'agentSession.delete', params: { sessionId: oldChat } }],
+    ['norca.openChat', { sessionId: oldChat, workspaceId: worktreeId }],
     ['norca.draftChat', { sessionId: oldChat, workspaceId: worktreeId, text: 'x' }],
     ['norca.openProjectSettings', { projectId: repo.id }]
   ]) {
@@ -560,10 +570,10 @@ await check('downgrade: the official release reads everything this build wrote',
   const named =
     (await agentRow(chat))?.conversationName ?? JSON.stringify(await runtime('threads.list'))
   assert.match(named, /Task from Notion/)
-  await runtime('agentSession.reveal', { sessionId: oldChat })
+  await chatTab('Official chat').click()
   await page.getByText('Answer on the official build', { exact: true }).last().waitFor()
-  const late = await launchChat('reply: Answer after going back', 'submit', runtime)
-  await runtime('agentSession.reveal', { sessionId: late })
+  await launchChat('reply: Answer after going back', 'submit', runtime)
+  await chatTab('Answer after').click()
   await page.getByText('Answer after going back', { exact: true }).last().waitFor()
   await shot('9-downgraded')
 })

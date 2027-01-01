@@ -1,6 +1,11 @@
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/chat-pane-address'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import type { PluginActiveTab, PluginChatDraft } from '#shared/plugins/workers/plugin-host-api-fork'
+import type {
+  PluginActiveTab,
+  PluginChat,
+  PluginChatDraft
+} from '#shared/plugins/workers/plugin-host-api-fork'
+import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useAppStore } from '@/store/index'
@@ -8,7 +13,7 @@ import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/
 import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 
-/** Fork: what `tabs.readActive`, `norca.openProjectSettings` and `norca.draftChat` do in this window. */
+/** Fork: what `tabs.readActive` and the window actions of `norca.*` do in this window. */
 
 /** xterm draws its own selection; a copy event is how it hands that text out, and writes nothing to the clipboard. */
 function terminalSelection(tabId: string): string {
@@ -57,6 +62,14 @@ export function openProjectSettings(projectId: string): void {
   const store = useAppStore.getState()
   store.openSettingsTarget({ pane: 'repo', repoId: projectId })
   store.openSettingsPage()
+}
+
+/** Opens a chat as a click in Orca's history does, workspace switch and failure notice included. */
+export function openChat(chat: PluginChat): Promise<boolean> {
+  return openAiVaultSessionLazily({
+    structuredSession: chat,
+    executionHostId: LOCAL_EXECUTION_HOST_ID
+  })
 }
 
 /** Held by the draft store, so it also reaches a chat whose tab has not been drawn yet. */

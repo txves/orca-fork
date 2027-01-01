@@ -44,6 +44,11 @@ export const PLUGIN_FORK_HANDLERS = {
   })),
   'norca.read': bind(PLUGIN_HOST_API['norca.read'], (call, ctx) => runtimeCall(ctx, call)),
   'norca.change': bind(PLUGIN_HOST_API['norca.change'], (call, ctx) => runtimeCall(ctx, call)),
+  'norca.openChat': bind(PLUGIN_HOST_API['norca.openChat'], async (chat, ctx) => {
+    requireNorca(ctx)
+    await pluginHostRenderer(ctx.services).openChat(chat)
+    return { ok: true as const }
+  }),
   'norca.draftChat': bind(PLUGIN_HOST_API['norca.draftChat'], async (draft, ctx) => {
     requireNorca(ctx)
     await pluginHostRenderer(ctx.services).draftChat(draft)

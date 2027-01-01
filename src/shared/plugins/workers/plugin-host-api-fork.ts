@@ -36,7 +36,6 @@ const changeParams = lazyZodSchema(() =>
     method: z.enum([
       'agent.launch',
       'agentSession.rename',
-      'agentSession.reveal',
       'agentSession.delete',
       'threads.change'
     ]),
@@ -46,13 +45,14 @@ const changeParams = lazyZodSchema(() =>
 const projectParams = lazyZodSchema(() =>
   z.strictObject({ projectId: z.string().min(1).max(4096) })
 )
-const draftParams = lazyZodSchema(() =>
+const chatParams = lazyZodSchema(() =>
   z.strictObject({
     sessionId: z.string().min(1).max(256),
-    workspaceId: z.string().min(1).max(4096),
-    text: z.string().min(1).max(200_000)
+    workspaceId: z.string().min(1).max(4096)
   })
 )
+export type PluginChat = z.output<typeof chatParams>
+const draftParams = lazyZodSchema(() => chatParams.extend({ text: z.string().min(1).max(200_000) }))
 export type PluginChatDraft = z.output<typeof draftParams>
 const okResult = lazyZodSchema(() => z.object({ ok: z.literal(true) }))
 
@@ -81,7 +81,7 @@ export const PLUGIN_FORK_API = {
     result: runtimeAnswer
   }),
   'norca.change': spec({
-    summary: 'Norca only: starts, names, opens, deletes, completes and snoozes chats.',
+    summary: 'Norca only: starts, names, deletes, completes and snoozes chats.',
     since: 0,
     proposed: true,
     scope: 'any-workspace',
@@ -90,6 +90,17 @@ export const PLUGIN_FORK_API = {
     surfaces: WORKER_ONLY,
     params: changeParams,
     result: runtimeAnswer
+  }),
+  'norca.openChat': spec({
+    summary: "Norca only: brings a chat's tab to the front, closed or completed ones too.",
+    since: 0,
+    proposed: true,
+    scope: 'desktop',
+    capability: 'agent:launch',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: chatParams,
+    result: okResult
   }),
   'norca.draftChat': spec({
     summary:

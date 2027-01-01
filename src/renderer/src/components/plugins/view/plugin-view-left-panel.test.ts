@@ -4,7 +4,12 @@ import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contributio
 import { useLeftPluginPanelStore } from '@/components/left-plugin-panel/left-plugin-panel-state'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
+import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { handlePluginViewRequest } from './plugin-view-request-handler'
+
+vi.mock('@/lib/agent-session/open/open-ai-vault-session-lazily', () => ({
+  openAiVaultSessionLazily: vi.fn(async () => true)
+}))
 
 const plugin = (panelId: string) => ({
   pluginKey: 'local.norca',
@@ -43,6 +48,17 @@ it.each([
   )
   expect(useAppStore.getState().sidebarOpen).toBe(!left)
   expect(useAppStore.getState().rightSidebarOpen).toBe(!left)
+})
+
+it('opens a chat as the history list does, and reports one that did not open', async () => {
+  const chat = { sessionId: 's1', workspaceId: 'w1' }
+  const open = () => handlePluginViewRequest({ requestId: '1', kind: 'open-chat', chat })
+  expect(await open()).toEqual({ requestId: '1', ok: true })
+  expect(openAiVaultSessionLazily).toHaveBeenCalledWith(
+    expect.objectContaining({ structuredSession: chat })
+  )
+  vi.mocked(openAiVaultSessionLazily).mockResolvedValueOnce(false)
+  expect(await open()).toMatchObject({ ok: false, code: 'chat_not_opened' })
 })
 
 it("puts a chat's draft in its composer before the tab is drawn", async () => {
