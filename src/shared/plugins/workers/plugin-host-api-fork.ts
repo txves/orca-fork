@@ -36,6 +36,7 @@ const changeParams = lazyZodSchema(() =>
   z.strictObject({
     method: z.enum([
       'agent.launch',
+      'agentActivity.setRead',
       'agentSession.rename',
       'agentSession.close',
       'agentSession.delete',
@@ -107,7 +108,8 @@ export const PLUGIN_FORK_API = {
     result: runtimeAnswer
   }),
   'norca.change': spec({
-    summary: 'Norca only: starts, names, closes, deletes, completes and snoozes chats.',
+    summary:
+      'Norca only: starts, names, closes, deletes, completes and snoozes chats, and marks them read or unread.',
     since: 0,
     proposed: true,
     scope: 'any-workspace',

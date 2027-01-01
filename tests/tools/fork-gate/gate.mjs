@@ -535,11 +535,24 @@ await check('snooze: hides a chat until a date years away, and closes its tab', 
   assert.equal(closed?.state, 'snoozed')
   await shot('7-snoozed')
 })
-await check('delete: removes a chat for good', async () => {
-  const gone = await launchChat('reply: Soon deleted', 'submit', change)
+let gone
+await check('read state: marks a chat in front unread, keeps it so, then read', async () => {
+  gone = await launchChat('reply: Soon deleted', 'submit', change)
   await page.getByText('Soon deleted', { exact: true }).last().waitFor()
   await until(async () => !(await agentRow(gone))?.thread?.running, 'the chat idle')
   await sleep(1_500)
+  const { paneKey } = await agentRow(gone)
+  for (const read of [false, true]) {
+    await change('agentActivity.setRead', { paneKeys: [paneKey], read })
+    const started = Date.now()
+    const shows = async () => ((await agentRow(gone))?.activity?.unread === true) === !read
+    await until(shows, `the chat ${read ? 'read' : 'unread'}`)
+    console.log(`     ${read ? 'read' : 'unread'} shown after ${Date.now() - started} ms`)
+    await sleep(1_500)
+    assert.ok(await shows(), `the chat did not stay ${read ? 'read' : 'unread'}`)
+  }
+})
+await check('delete: removes a chat for good', async () => {
   await change('agentSession.delete', { sessionId: gone })
   await until(async () => !(await agentRow(gone)), 'the chat row gone')
 })

@@ -29,6 +29,9 @@ it("runs Norca's listed runtime calls and keeps the runtime's refusal wording", 
   const rpc = vi.fn(async () => ({ change: 'c1' }))
   await expect(call('local.norca', rpc, done)).resolves.toEqual({ value: { change: 'c1' } })
   expect(rpc).toHaveBeenCalledWith(done.method, done.params, expect.anything())
+  const unread = { method: 'agentActivity.setRead', params: { paneKeys: ['p'], read: false } }
+  await call('local.norca', rpc, unread)
+  expect(rpc).toHaveBeenLastCalledWith(unread.method, unread.params, expect.anything())
   const refused = vi.fn(() => Promise.reject(new Error('thread_running')))
   await expect(call('local.norca', refused, done)).rejects.toMatchObject({
     code: 'action_failed',
