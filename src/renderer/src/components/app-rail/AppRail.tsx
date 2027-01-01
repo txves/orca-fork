@@ -25,6 +25,8 @@ import {
   selectRailListState,
   selectRevealCurrentShown
 } from './app-rail-list-state'
+import { LeftPluginRailButtons } from './LeftPluginRailButtons'
+import { useLeftPluginPanels } from './use-left-plugin-panels'
 import { ActivityRailButton } from './ActivityRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
@@ -66,8 +68,12 @@ export function AppRail({
 }): React.JSX.Element {
   const t = useTranslate()
   const railListState = useAppStore(selectRailListState)
-  const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
-    decodeRailListState(railListState)
+  const list = decodeRailListState(railListState)
+  const { listShowsWorkspaces, activityInbox } = list
+  // A plugin's left panel stands in the list's place, so it is the current item instead of the list's.
+  const { panels: pluginPanels, shown: shownPluginPanel } = useLeftPluginPanels()
+  const workspacesActive = list.workspacesActive && shownPluginPanel === null
+  const activityActive = list.activityActive && shownPluginPanel === null
   const settingsActive = useAppStoreKey('activeView', (activeView) => activeView === 'settings')
   const skillsPageAvailable = useAppStoreKey(
     'settings',
@@ -136,7 +142,10 @@ export function AppRail({
   // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
   const fixedExtraSlots =
-    (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
+    pluginPanels.length +
+    (activityInbox ? 1 : 0) +
+    (revealCurrentShown ? 1 : 0) +
+    (workspaceBoardShown ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
     Math.max(0, capacity - fixedExtraSlots)
@@ -338,7 +347,7 @@ export function AppRail({
     // The list and the Settings nav share the rail's color, so only they need its divider.
     <AppRailFrame
       autoHide={autoHide}
-      divider={listVisible || settingsActive}
+      divider={listVisible || settingsActive || shownPluginPanel !== null}
       label={navigationLabel}
       style={style}
     >
@@ -353,6 +362,7 @@ export function AppRail({
         onFocus={handleFocus}
       >
         <div className="flex flex-col items-center gap-3.5">
+          <LeftPluginRailButtons />
           <RailItem tooltip={workspacesLabel}>
             <AppRailButton
               itemId="workspaces"

@@ -15,6 +15,7 @@ import {
   isSingleWorkspaceWindow,
   useWindowSupportsStatusBar
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { useLeftPluginPanels } from '@/components/app-rail/use-left-plugin-panels'
 import { useAppStore } from '../../store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
@@ -67,6 +68,9 @@ export function useAppChromeLayout() {
   // Zero while the rail auto-hides: it floats over the content instead of taking a column.
   const rawAppRailWidth = useAppStore(selectAppRailWidth)
   const appRailWidth = workspaceWindowMode ? 0 : rawAppRailWidth
+  // A plugin's left panel takes the closed list's place, so the header docks over it instead of floating over the tabs.
+  const leftPluginPanelOpen = useLeftPluginPanels().shown !== null && appRailVisible
+  const leftColumnOpen = sidebarOpen || leftPluginPanelOpen
   const activePendingCreationId = useAppStoreKey('activePendingCreationId')
   const startupSessionHydrated = useAppStoreKey('startupSessionHydrated')
   // Booleans only: App owns this hook, and raw active ids would re-render the whole app on every workspace switch.
@@ -129,7 +133,7 @@ export function useAppChromeLayout() {
   const showSidebar = showsWorkspaceSidebarForView(activeView)
   // Tasks/Landing keep sidebar-width chrome when open; creation suppresses stacked chrome.
   const stackedSidebarOpen =
-    !workspaceChromeActive && !creationLayoutActive && showSidebar && sidebarOpen
+    !workspaceChromeActive && !creationLayoutActive && showSidebar && leftColumnOpen
   // Creation retains sidebar chrome; workspaceChromeActive gates the workspace tabs.
   const leftTitlebarChromeLayout = useMemo(
     () =>
@@ -137,9 +141,9 @@ export function useAppChromeLayout() {
         workspaceChromeActive,
         stackedSidebarOpen,
         creationLayoutActive,
-        sidebarOpen
+        sidebarOpen: leftColumnOpen
       }),
-    [workspaceChromeActive, stackedSidebarOpen, creationLayoutActive, sidebarOpen]
+    [workspaceChromeActive, stackedSidebarOpen, creationLayoutActive, leftColumnOpen]
   )
 
   // Fit terminals before paint in the width-change frame to avoid transient wrong sizes.
@@ -173,10 +177,9 @@ export function useAppChromeLayout() {
   ])
 
   const showTitlebarAppName = showTitlebarAppNameSetting !== false
-  const effectiveCollapsedSidebarHeaderWidth = Math.max(
-    0,
-    collapsedSidebarHeaderWidth - appRailWidth
-  )
+  const effectiveCollapsedSidebarHeaderWidth = leftPluginPanelOpen
+    ? 0
+    : Math.max(0, collapsedSidebarHeaderWidth - appRailWidth)
   const showRightSidebarControls = canShowRightSidebarForView(activeView)
   const showTitlebarExpandButton = workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded
   const statusBarShown = statusBarVisible && supportsStatusBar
@@ -216,6 +219,8 @@ export function useAppChromeLayout() {
       showTitlebarExpandButton,
       // Whether the list shows (the saved state, except collapsed on a rail page).
       sidebarOpen,
+      // Whether the list or a plugin's left panel fills the column.
+      leftColumnOpen,
       // The user's saved choice and width; rail pages size the titlebar's left segment from them.
       savedSidebarOpen,
       sidebarWidth,
@@ -238,6 +243,7 @@ export function useAppChromeLayout() {
       creationLayoutActive,
       effectiveCollapsedSidebarHeaderWidth,
       isFullScreen,
+      leftColumnOpen,
       leftSidebarStyle,
       leftTitlebarChromeLayout,
       listHiddenByRailPage,

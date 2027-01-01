@@ -3,20 +3,9 @@
 // node tests/tools/fork-gate/gate.mjs <official setup.exe> <fork setup.exe> <report dir>
 
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 import {
   closeApp,
@@ -27,7 +16,7 @@ import {
   typeLine
 } from '../win-update-e2e/app-driver.mjs'
 import { silentInstall } from '../win-update-e2e/installer-steps.mjs'
-import { buildFreshProfile, createSeededRepo } from '../win-update-e2e/onboarding-profile.mjs'
+import { appFiles, dataShape, seed } from './fixtures.mjs'
 
 const [officialSetup, forkSetup, reportDir] = process.argv.slice(2).map((arg) => path.resolve(arg))
 if (!process.env.GITHUB_ACTIONS || !reportDir) {
@@ -35,7 +24,6 @@ if (!process.env.GITHUB_ACTIONS || !reportDir) {
     'Run this on a GitHub runner: gate.mjs <official setup> <fork setup> <report dir>'
   )
 }
-const here = import.meta.dirname
 const work = path.join(process.env.RUNNER_TEMP, 'fork-gate')
 const userData = path.join(work, 'profile')
 const chatLog = path.join(work, 'claude.jsonl')
@@ -80,44 +68,7 @@ async function until(read, message, timeoutMs = 20_000) {
   throw new Error(`timed out: ${message}`)
 }
 
-// --- Fixtures ---
-function writePlugin(id, panels) {
-  const dir = path.join(work, 'plugins', id)
-  mkdirSync(dir, { recursive: true })
-  cpSync(path.join(here, 'worker.mjs'), path.join(dir, 'worker.mjs'))
-  for (const panel of panels) {
-    writeFileSync(
-      path.join(dir, `${panel}.html`),
-      `<!doctype html><body>Hello from ${panel}</body>`
-    )
-  }
-  const manifest = {
-    manifestVersion: 2,
-    id,
-    name: `Gate ${id}`,
-    version: '1.0.0',
-    description: 'Fork gate fixture.',
-    engines: { orca: '>=1.4.291' },
-    execution: 'trusted-worker',
-    pluginApi: 1,
-    main: 'worker.mjs',
-    contributes: {
-      panels: panels.map((panel) => ({
-        id: panel,
-        title: `Gate ${panel}`,
-        icon: 'database',
-        entry: `${panel}.html`,
-        ui: 'html',
-        whenHidden: 'keep'
-      })),
-      // A status bar item keeps the worker running from the start.
-      statusBarItems: [{ id: 'gate-status', text: `Gate ${id}`, icon: 'database' }]
-    },
-    capabilities: ['workspace:read', 'workspace:write', 'agent:launch'].map((kind) => ({ kind }))
-  }
-  writeFileSync(path.join(dir, 'orca-plugin.json'), JSON.stringify(manifest, null, 2))
-  return dir
-}
+// --- Calls ---
 async function callPlugin(id, method, params) {
   const port = readFileSync(path.join(tmpdir(), `orca-fork-gate-${id}.port`), 'utf8')
   const response = await fetch(`http://127.0.0.1:${port}`, {
@@ -173,13 +124,6 @@ const frontIs = (entityId, message) =>
 const sentPrompts = () => (existsSync(inputsLog) ? readFileSync(inputsLog, 'utf8') : '')
 
 // --- Install and data evidence ---
-function appFiles(exePath) {
-  const asar = readFileSync(path.join(path.dirname(exePath), 'resources', 'app.asar'))
-  return {
-    isFork: asar.includes('norca.openProjectSettings'),
-    hash: createHash('sha256').update(asar).digest('hex')
-  }
-}
 /** The version is the same on both sides, so only the program itself tells that the copy finished. */
 async function install(setup, expectFork) {
   const { exePath } = silentInstall(setup)
@@ -194,27 +138,6 @@ async function install(setup, expectFork) {
   await sleep(3_000)
   assert.deepEqual(appFiles(exePath), files, 'the installer was still copying')
   return exePath
-}
-/** The version and tables of every database Orca owns; Chromium keeps its own per plugin and GPU. Indexes stay out:
- *  Orca adds some half a minute after a start. */
-function dataShape() {
-  const shape = {}
-  // SQLite keeps its own statistics in `sqlite_` tables, and makes them whenever it likes.
-  const tables =
-    "SELECT sql FROM sqlite_schema WHERE type != 'index' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY sql"
-  for (const file of readdirSync(userData, { recursive: true })) {
-    const full = path.join(userData, file)
-    if (/^(Partitions|GPUPersistentCache)\b/.test(file) || !/\.(db|sqlite3?)$/.test(file)) {
-      continue
-    }
-    if (!statSync(full).isFile()) {
-      continue
-    }
-    const db = new DatabaseSync(full, { readOnly: true })
-    shape[file] = [db.prepare('PRAGMA user_version').get(), db.prepare(tables).all()]
-    db.close()
-  }
-  return shape
 }
 async function launch(exePath, seedProfile = null) {
   for (const id of ['norca', 'other']) {
@@ -263,37 +186,7 @@ async function launchChat(text, delivery, call) {
 // --- Seed ---
 rmSync(work, { recursive: true, force: true })
 mkdirSync(work, { recursive: true })
-const repo = createSeededRepo(path.join(work, 'repo'))
-writeFileSync(path.join(repo.path, 'gate.txt'), 'selected in the editor\n')
-const stub = path.join(work, 'claude.cmd')
-writeFileSync(
-  stub,
-  `@echo off\r\n"${process.execPath}" "${path.join(here, '../../e2e/fixtures/structured-claude-stub.cjs')}" "${chatLog}" %*\r\n`
-)
-const profile = buildFreshProfile({ repo })
-Object.assign(profile.settings, {
-  telemetry: { ...profile.settings.telemetry, optedIn: false },
-  agentCliUpdateMode: 'off',
-  experimentalAppRail: true,
-  experimentalUnifiedSidebar: true,
-  pluginSystemEnabled: true,
-  pluginSystemDefaultedOn: true,
-  devPluginPaths: [writePlugin('norca', ['left-tasks', 'right-tasks']), writePlugin('other', [])],
-  nativeChatProviders: { claude: true, codex: true },
-  claudeCodeThemeSyncOffer: 'settled',
-  agentCmdOverrides: { claude: stub }
-})
-// Orca's own tips open over the window a moment after it starts.
-profile.ui = {
-  featureTipsSeenIds: [
-    'chat-ui-here',
-    'bots-teammate',
-    'agent-session-search',
-    'orca-cli',
-    'cmd-j-palette',
-    'voice-dictation'
-  ]
-}
+const { repo, profile } = seed(work, chatLog)
 let worktreeId
 let oldChat
 let oldTabs
@@ -341,13 +234,33 @@ await check(
   }
 )
 await closeApp(app, 20_000)
-const officialShape = dataShape()
+const officialShape = dataShape(userData)
 console.log('     databases:', Object.keys(officialShape).join(', '))
 
 // --- 2. This build over it ---
 exePath = await install(forkSetup, true)
 app = await launch(exePath)
-const rail = page.getByRole('button', { name: 'Gate left-tasks', exact: true })
+const railButton = (name) => page.getByRole('button', { name, exact: true })
+const rail = railButton('Gate left-tasks')
+/** The rail's own current items; exactly one may be lit. */
+const currentRailItems = () =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('[data-app-rail-item][aria-current="page"]')].map(
+      (item) => item.ariaLabel
+    )
+  )
+const railShows = (name) =>
+  until(async () => String(await currentRailItems()) === name, `only ${name} lit in the rail`)
+/** The left panel's frame, in window pixels. */
+const panelFrame = () =>
+  page.evaluate(() => {
+    const frame = [...document.querySelectorAll('iframe, webview')].find((element) => {
+      const box = element.getBoundingClientRect()
+      return box.width > 100 && box.left < 200
+    })
+    const box = frame?.getBoundingClientRect()
+    return box ? { left: box.left, right: box.right, y: box.top + 200 } : null
+  })
 await check('upgrade: keeps the workspace, terminal, chat and plugin approval', async () => {
   await dismissOverlays(page)
   await pluginsRun()
@@ -360,13 +273,24 @@ await check('upgrade: keeps the workspace, terminal, chat and plugin approval', 
   await shot('2-upgraded')
 })
 await check('left panel: opens from its own rail button in place of the list', async () => {
+  await railShows('Workspaces')
   await rail.click()
-  await until(
-    async () => (await rail.getAttribute('aria-pressed')) === 'true',
-    'the button pressed'
-  )
+  await railShows('Gate left-tasks')
   await sleep(1_500)
   await shot('3-left-panel')
+})
+await check('left panel: the tabs start at its edge, under no titlebar control', async () => {
+  const panel = await until(panelFrame, 'the panel frame')
+  const tab = await visible('[data-testid="sortable-tab"]').first().boundingBox()
+  const gap = tab.x - panel.right
+  console.log('     gap:', gap)
+  assert.ok(gap >= 0 && gap < 40, JSON.stringify({ panel, tab }))
+  const controls = await page.locator('.titlebar-left:visible button:visible').all()
+  assert.ok(controls.length > 0)
+  for (const control of controls) {
+    const box = await control.boundingBox()
+    assert.ok(box.x + box.width <= panel.right + 1, JSON.stringify({ panel, box }))
+  }
 })
 await check('left panel: only the right panel has a right sidebar button', async () => {
   const labels = await page.evaluate(() =>
@@ -379,36 +303,27 @@ await check('left panel: only the right panel has a right sidebar button', async
   )
 })
 await check('left panel: drags wider, and keeps its width and place after a reload', async () => {
-  const edge = async () =>
-    page.evaluate(() => {
-      const frame = [...document.querySelectorAll('iframe, webview')].find((element) => {
-        const box = element.getBoundingClientRect()
-        return box.width > 100 && box.left < 200
-      })
-      const box = frame?.getBoundingClientRect()
-      return box ? { left: box.left, right: box.right, y: box.top + 200 } : null
-    })
-  const before = await until(edge, 'the panel frame')
+  const before = await until(panelFrame, 'the panel frame')
   await page.mouse.move(before.right, before.y)
   await page.mouse.down()
   await page.mouse.move(before.right + 60, before.y, { steps: 4 })
   await page.mouse.move(before.right + 120, before.y, { steps: 4 })
   await page.mouse.up()
-  const after = await until(edge, 'the panel frame')
+  const after = await until(panelFrame, 'the panel frame')
   assert.ok(Math.abs(after.right - before.right - 120) < 8, JSON.stringify({ before, after }))
   await page.reload()
-  const reloaded = await until(edge, 'the panel frame after a reload', 60_000)
+  const reloaded = await until(panelFrame, 'the panel frame after a reload', 60_000)
   assert.ok(Math.abs(reloaded.right - after.right) < 2, JSON.stringify({ after, reloaded }))
   await shot('4-left-panel-wide')
 })
 await check("left panel: Ctrl+B shows Orca's list again, and once more the panel", async () => {
   await visible('[data-testid="sortable-tab"]').first().click()
   await page.keyboard.press('Control+b')
-  await until(async () => (await rail.getAttribute('aria-pressed')) === 'false', 'the list back')
+  await railShows('Workspaces')
   await sleep(600)
   await shot('5-list-back')
   await page.keyboard.press('Control+b')
-  await until(async () => (await rail.getAttribute('aria-pressed')) === 'true', 'the panel back')
+  await railShows('Gate left-tasks')
 })
 await check('front tab: terminal, chat and editor give their id and selected text', async () => {
   await createTerminalTab(page)
@@ -509,12 +424,62 @@ await check('complete: refuses a running chat, then closes its tab once it is id
   assert.equal(closed.state, 'done')
   assert.equal(closed.chatSessionId, chat)
 })
+const startPage = page.locator('[data-start-page]:visible')
+/** Sends the page in front and returns the chat Orca says it became. */
+async function sendStartPage(opened) {
+  await startPage.getByRole('button', { name: /^(Send|Create workspace)$/ }).click()
+  const became = await until(
+    async () => {
+      const now = await norca('norca.startedChat', { page: opened.page })
+      return now.state === 'started' && now
+    },
+    'the chat of the start page',
+    60_000
+  )
+  console.log('     became:', JSON.stringify(became))
+  await frontIs(became.chat.sessionId, 'the new chat in front')
+  return became.chat
+}
+await check("start page: opens in main with the task's text, and names its chat", async () => {
+  const start = { projectId: repo.id, workspaceId: worktreeId, text: 'reply: From the start page' }
+  const opened = await norca('norca.startChat', start)
+  assert.equal(opened.state, 'open')
+  await startPage.getByText('reply: From the start page').waitFor()
+  await startPage.getByRole('button', { name: /^Where: .*main/ }).waitFor()
+  await shot('10-start-page')
+  assert.ok(!sentPrompts().includes('From the start page'), 'the draft was sent')
+  // Left and asked for again, the same page comes back.
+  await chatTab('Official chat').click()
+  await startPage.waitFor({ state: 'detached' }).catch(() => startPage.waitFor({ state: 'hidden' }))
+  const again = await norca('norca.startChat', { ...start, page: opened.page })
+  assert.equal(again.page, opened.page)
+  await startPage.getByText('reply: From the start page').waitFor()
+  const started = await sendStartPage(opened)
+  assert.equal(started.workspaceId, worktreeId)
+  await page.getByText('From the start page', { exact: true }).last().waitFor()
+})
+await check('start page: a new workspace picked there is where its chat is', async () => {
+  const opened = await norca('norca.startChat', {
+    projectId: repo.id,
+    workspaceId: worktreeId,
+    text: 'reply: From a new workspace'
+  })
+  await startPage.getByRole('button', { name: /^Where: / }).click()
+  await page
+    .getByRole('option', { name: /New workspace/ })
+    .first()
+    .click()
+  const started = await sendStartPage(opened)
+  assert.notEqual(started.workspaceId, worktreeId)
+  await shot('11-new-workspace-chat')
+  await openChat(oldChat)
+})
 await check('open: brings a completed chat back in a tab', async () => {
   await openChat(chat)
   await chatTab('Task from Notion').waitFor()
   await frontIs(chat, 'the completed chat in front')
 })
-await check('snooze: hides a chat until a date years away', async () => {
+await check('snooze: hides a chat until a date years away, and closes its tab', async () => {
   const { thread } = await until(async () => {
     const row = await agentRow(chat)
     return row?.thread && row
@@ -525,6 +490,12 @@ await check('snooze: hides a chat until a date years away', async () => {
     return now === 'snoozed' && now
   }, 'the chat snoozed')
   assert.equal(state, 'snoozed')
+  await change('agentSession.close', { sessionId: chat })
+  await chatTab('Task from Notion').waitFor({ state: 'detached' })
+  await sleep(1_000)
+  const closed = (await agentRow(chat))?.thread ?? (await closedThread(thread.id))
+  console.log('     closed while snoozed:', JSON.stringify(closed))
+  assert.equal(closed?.state, 'snoozed')
   await shot('7-snoozed')
 })
 await check('delete: removes a chat for good', async () => {
@@ -552,6 +523,8 @@ await check('guards: another plugin may read the front tab but act on no chat', 
     ['norca.change', { method: 'agentSession.delete', params: { sessionId: oldChat } }],
     ['norca.openChat', { sessionId: oldChat, workspaceId: worktreeId }],
     ['norca.draftChat', { sessionId: oldChat, workspaceId: worktreeId, text: 'x' }],
+    ['norca.startChat', { projectId: repo.id, workspaceId: worktreeId, text: 'x' }],
+    ['norca.startedChat', { page: 'x' }],
     ['norca.openProjectSettings', { projectId: repo.id }]
   ]) {
     assert.equal((await callPlugin('other', method, params)).error?.code, 'not_permitted', method)
@@ -572,11 +545,10 @@ await check('front tab: keeps its id, and the left panel its place, after a rest
   app = await launch(exePath)
   await pluginsRun()
   assert.equal((await until(front, 'a tab in front', 60_000)).id, before.id)
-  const button = page.getByRole('button', { name: 'Gate left-tasks', exact: true })
-  assert.equal(await button.getAttribute('aria-pressed'), 'true')
+  await railShows('Gate left-tasks')
 })
 await closeApp(app, 20_000)
-const forkShape = dataShape()
+const forkShape = dataShape(userData)
 await check('data: this build leaves every database as the official one made it', () => {
   const added = Object.keys(forkShape).filter((file) => !officialShape[file])
   console.log('     made on first use:', added.join(', ') || 'none')
@@ -601,7 +573,7 @@ await check('downgrade: the official release reads everything this build wrote',
 })
 await closeApp(app, 20_000)
 await check('data: the official release leaves every database as this build had it', () => {
-  const after = dataShape()
+  const after = dataShape(userData)
   assert.deepEqual({ ...after, ...forkShape }, after)
 })
 

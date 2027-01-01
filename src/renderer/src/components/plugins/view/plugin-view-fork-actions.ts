@@ -3,14 +3,24 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   PluginActiveTab,
   PluginChat,
-  PluginChatDraft
+  PluginChatDraft,
+  PluginChatStart,
+  PluginStartPage
 } from '#shared/plugins/workers/plugin-host-api-fork'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { readStartPageChat } from '@/lib/workspace/creation/start-page-chats'
+import type { ComposerModalData } from '@/components/new-workspace/composer/composer-modal-data'
+import { reopenStartPage } from '@/components/start-page/start-page-drafts'
 import { useAppStore } from '@/store/index'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
+import {
+  findStartPage,
+  shownStartPage,
+  startPageDraftScope
+} from '@/store/slices/ui/start-page-state'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 
 /** Fork: what `tabs.readActive` and the window actions of `norca.*` do in this window. */
@@ -79,4 +89,39 @@ export function draftChat({ sessionId, workspaceId, text }: PluginChatDraft): vo
     executionHostId: LOCAL_EXECUTION_HOST_ID
   })
   requestNativeChatComposerFocus(structuredAgentSessionTabId(sessionId), { revealDraft: true })
+}
+
+/** Opens Orca's new-thread page with the workspace picked and the text typed in; null without the unified sidebar. */
+export function startChat(start: PluginChatStart): PluginStartPage | null {
+  const store = useAppStore.getState()
+  if (store.settings?.experimentalUnifiedSidebar !== true) {
+    return null
+  }
+  if (start.page && reopenStartPage(start.page)) {
+    return readStartPage(start.page)
+  }
+  const data: ComposerModalData = {
+    initialRepoId: start.projectId,
+    initialPrompt: start.text,
+    resumed: {
+      places: { [`${LOCAL_EXECUTION_HOST_ID} ${start.projectId}`]: start.workspaceId },
+      command: '',
+      projectless: false
+    },
+    telemetrySource: 'unknown'
+  }
+  store.openStartPage(data)
+  const page = shownStartPage(useAppStore.getState().startPages)
+  return page ? readStartPage(startPageDraftScope(page)) : null
+}
+
+export function readStartPage(page: string): PluginStartPage {
+  const chat = readStartPageChat(page)
+  if (chat) {
+    return { page, state: 'started', chat }
+  }
+  if (chat === null) {
+    return { page, state: 'starting' }
+  }
+  return { page, state: findStartPage(useAppStore.getState().startPages, page) ? 'open' : 'gone' }
 }

@@ -140,6 +140,7 @@ function useStartPageInputs({
   const useChatHost = contacts.picked === null && noProject.active
   const placement = useStartPagePlacement({
     enabled: taskBox !== undefined,
+    draftScopeKey,
     projectless: noProject.selected,
     projectlessHostId: useChatHost ? noProject.threadHostId : null,
     projectlessPairing:

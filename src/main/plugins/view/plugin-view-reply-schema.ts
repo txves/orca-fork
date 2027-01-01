@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { pluginActiveTabSchema } from '#shared/plugins/workers/plugin-host-api-fork'
+import {
+  pluginActiveTabSchema,
+  pluginStartPageSchema
+} from '#shared/plugins/workers/plugin-host-api-fork'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { PluginViewReply } from '../../../shared/plugins/view/plugin-view-protocol'
 import {
@@ -41,7 +44,8 @@ export const pluginViewReplySchema: z.ZodType<PluginViewReply> = lazyZodSchema((
       ok: z.literal(true),
       panel: drawnPanelSchema.optional(),
       restored: z.boolean().optional(),
-      activeTab: pluginActiveTabSchema.nullable().optional()
+      activeTab: pluginActiveTabSchema.nullable().optional(),
+      startPage: pluginStartPageSchema.optional()
     }),
     z.object({
       requestId: z.string().max(128),

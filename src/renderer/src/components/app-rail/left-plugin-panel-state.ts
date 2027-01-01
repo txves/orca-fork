@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
+import { returnToTerminalView } from './app-rail-navigation'
 import { useAppStore } from '@/store/index'
 
 /** Fork: the left column for plugin panels whose id starts with `left-`. Its state stays out of Orca's own store and

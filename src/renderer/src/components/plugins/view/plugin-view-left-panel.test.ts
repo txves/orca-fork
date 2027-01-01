@@ -1,10 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { useLeftPluginPanelStore } from '@/components/left-plugin-panel/left-plugin-panel-state'
+import { useLeftPluginPanelStore } from '@/components/app-rail/left-plugin-panel-state'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
+import { noteStartPageChat } from '@/lib/workspace/creation/start-page-chats'
+import { shownStartPage } from '@/store/slices/ui/start-page-state'
 import { handlePluginViewRequest } from './plugin-view-request-handler'
 
 vi.mock('@/lib/agent-session/open/open-ai-vault-session-lazily', () => ({
@@ -68,4 +70,42 @@ it("puts a chat's draft in its composer before the tab is drawn", async () => {
     ok: true
   })
   expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey('s1'))).toBe(draft.text)
+})
+
+it('opens the new-thread page filled in, shows it again, and names the chat it became', async () => {
+  const start = { projectId: 'p1', workspaceId: 'p1::D:/work', text: 'Read the notes' }
+  const open = (page?: string) =>
+    handlePluginViewRequest({
+      requestId: '1',
+      kind: 'start-chat',
+      start: { ...start, ...(page ? { page } : {}) }
+    })
+  const became = (page: string) =>
+    handlePluginViewRequest({ requestId: '1', kind: 'started-chat', page })
+  expect(await open()).toMatchObject({ ok: false, code: 'action_unavailable' })
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the page actions read only this setting.
+  useAppStore.setState({ settings: { experimentalUnifiedSidebar: true } } as never)
+  const reply = await open()
+  const page = (reply.ok && reply.startPage?.page) || ''
+  expect(reply).toMatchObject({ ok: true, startPage: { page, state: 'open' } })
+  const shown = () => shownStartPage(useAppStore.getState().startPages)
+  expect(shown()?.data).toMatchObject({
+    initialRepoId: 'p1',
+    initialPrompt: 'Read the notes',
+    resumed: { places: { 'local p1': 'p1::D:/work' } }
+  })
+
+  const first = shown()?.id
+  await open(page)
+  expect(shown()?.id).toBe(first)
+
+  const launch = Promise.resolve({ kind: 'structured', sessionId: 's1' } as const)
+  noteStartPageChat(page, 'w2', launch)
+  expect(await became(page)).toMatchObject({ startPage: { state: 'starting' } })
+  await launch
+  expect(await became(page)).toMatchObject({
+    startPage: { state: 'started', chat: { sessionId: 's1', workspaceId: 'w2' } }
+  })
+  expect(await became('another')).toMatchObject({ startPage: { state: 'gone' } })
 })

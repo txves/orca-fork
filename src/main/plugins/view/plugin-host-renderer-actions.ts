@@ -7,7 +7,9 @@ import {
 import type {
   PluginActiveTab,
   PluginChat,
-  PluginChatDraft
+  PluginChatDraft,
+  PluginChatStart,
+  PluginStartPage
 } from '#shared/plugins/workers/plugin-host-api-fork'
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -28,6 +30,8 @@ export type PluginHostRendererActions = {
   openProjectSettings(projectId: string): Promise<void>
   openChat(chat: PluginChat): Promise<void>
   draftChat(draft: PluginChatDraft): Promise<void>
+  startChat(start: PluginChatStart): Promise<PluginStartPage>
+  startedChat(page: string): Promise<PluginStartPage>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
@@ -66,6 +70,13 @@ export function getPluginHostRendererActions(
   async function ask(body: PluginViewRequestBody): Promise<void> {
     await answer(body)
   }
+  async function startPage(body: PluginViewRequestBody): Promise<PluginStartPage> {
+    const { startPage: page } = await answer(body)
+    if (!page) {
+      throw new PluginHostCallError('action_failed', 'Orca did not name the page')
+    }
+    return page
+  }
   return request
     ? {
         openFile: (worktreeId, relativePath, wslHosts) =>
@@ -78,7 +89,9 @@ export function getPluginHostRendererActions(
         readActiveTab: async () => (await answer({ kind: 'read-active-tab' })).activeTab ?? null,
         openProjectSettings: (projectId) => ask({ kind: 'open-project-settings', projectId }),
         openChat: (chat) => ask({ kind: 'open-chat', chat }),
-        draftChat: (draft) => ask({ kind: 'draft-chat', draft })
+        draftChat: (draft) => ask({ kind: 'draft-chat', draft }),
+        startChat: (start) => startPage({ kind: 'start-chat', start }),
+        startedChat: (page) => startPage({ kind: 'started-chat', page })
       }
     : null
 }

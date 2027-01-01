@@ -8,7 +8,13 @@ import type { PluginDeclarativeNode } from '../declarative/plugin-declarative-ca
 import type { PluginShotAct, PluginShotActResult } from './plugin-shot-acts'
 import type { PluginCommandAliasActionId } from '../contributions/plugin-command-actions'
 import type { PluginPanelActionCall } from '../frames/plugin-frame-bridge'
-import type { PluginActiveTab, PluginChat, PluginChatDraft } from '../workers/plugin-host-api-fork'
+import type {
+  PluginActiveTab,
+  PluginChat,
+  PluginChatDraft,
+  PluginChatStart,
+  PluginStartPage
+} from '../workers/plugin-host-api-fork'
 
 export const PLUGIN_VIEW_REQUEST_CHANNEL = 'plugins:viewRequest'
 export const PLUGIN_VIEW_REPLY_CHANNEL = 'plugins:viewReply'
@@ -110,6 +116,8 @@ export type PluginViewRequestBody =
   | { kind: 'open-project-settings'; projectId: string }
   | { kind: 'open-chat'; chat: PluginChat }
   | { kind: 'draft-chat'; draft: PluginChatDraft }
+  | { kind: 'start-chat'; start: PluginChatStart }
+  | { kind: 'started-chat'; page: string }
 
 type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
@@ -152,6 +160,7 @@ export type PluginViewReply =
       panel?: PluginViewDrawnPanel
       restored?: boolean
       activeTab?: PluginActiveTab | null
+      startPage?: PluginStartPage
     }
   | { requestId: string; ok: false; code: string; message: string }
 

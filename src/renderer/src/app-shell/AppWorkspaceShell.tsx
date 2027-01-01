@@ -248,11 +248,12 @@ export function AppWorkspaceShell(props: {
   )
 
   const leftListOpen = layout.showSidebar && layout.sidebarOpen
+  const leftColumnOpen = layout.showSidebar && layout.leftColumnOpen
   // Without a docked left rail or open sidebar, inset the card's left edge so its rounded corners stay framed.
   const insetCardLeft =
-    layout.appRailWidth === 0 && !leftListOpen && layout.activeView !== 'settings'
+    layout.appRailWidth === 0 && !leftColumnOpen && layout.activeView !== 'settings'
   const cardLeftTint: LeftSidebarStyleVariables | undefined =
-    leftListOpen && layout.leftSidebarStyle
+    leftColumnOpen && layout.leftSidebarStyle
       ? { '--shell-card-left-tint': layout.leftSidebarStyle['--worktree-sidebar'] }
       : undefined
   // With a docked rail and collapsed sidebar, keep the top 36px on the frame so traffic lights and left controls

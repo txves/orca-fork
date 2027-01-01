@@ -31,6 +31,7 @@ import {
   batchPendingChatMessages,
   capturePendingCreationQueuedChatMessages
 } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
+import { noteStartPageChat } from '@/lib/workspace/creation/start-page-chats'
 import { nativeChatComposerHasUserContent } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 
 export type WorktreeCreationStructuredSessionResult = {
@@ -241,6 +242,7 @@ export async function launchStructuredWorktreeSession(
       return { accepted: false, cancelled: false, activation, primaryTabId }
     }
     if (launch) {
+      noteStartPageChat(args.request.startPageDraft?.scope, args.worktreeId, launch.settlement)
       // Keep the pending chat until the layout owner's answering frame provides its replacement.
       primaryTabId = await tabOpen.promise
       if (primaryTabId !== null) {

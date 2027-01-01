@@ -33,6 +33,7 @@ import {
   type WorkspaceActivationOutcome,
   workspaceNavigationRequested
 } from '@/lib/workspace/activation/worktree-activation-outcome'
+import { noteStartPageChat } from '@/lib/workspace/creation/start-page-chats'
 import { opensInThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
@@ -75,6 +76,8 @@ export function createThreadOwnerChangeCheck(hostId: ExecutionHostId) {
 }
 
 type ThreadLaunchOptions = {
+  /** The start page's draft scope, when one starts this. */
+  startPageScope?: string
   /** Null opens a plain terminal; absent uses the workspace's default agent. */
   agent?: TuiAgent | null
   /** What a plain terminal runs first. */
@@ -351,6 +354,9 @@ export async function startThread(
         return opening
       }
     })
+    if (result && !('refused' in result)) {
+      noteStartPageChat(options.startPageScope, worktreeId, result.structuredSettlement)
+    }
     if (inBackground) {
       const started = await startAgentLaunchInBackground(result, worktreeId)
       // A server that never answered may have started it, so its folder stays.

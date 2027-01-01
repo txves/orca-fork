@@ -149,6 +149,8 @@ async function openThread(
 
 export type StartPagePlacementArgs = {
   enabled: boolean
+  /** Null outside the start page. */
+  draftScopeKey: string | null
   /** The thread belongs to no project, so there is no place to choose. */
   projectless: boolean
   /** Where such a thread runs. */
@@ -190,6 +192,7 @@ async function whileStarting(
 export function useStartPagePlacement(args: StartPagePlacementArgs) {
   const {
     enabled,
+    draftScopeKey,
     projectless,
     projectlessHostId,
     projectlessPairing,
@@ -275,6 +278,7 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     await whileStarting(setStarting, () =>
       openThread(place, projectlessHostId, isCancelled, isInFront, onClose, {
         agent,
+        startPageScope: draftScopeKey ?? undefined,
         ...(projectless && { projectlessPairing }),
         onArrived: forgetContact,
         ...(agent === null && terminalCommand ? { terminalCommand } : {}),
@@ -305,6 +309,7 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
   }, [
     workspace,
     hostId,
+    draftScopeKey,
     projectless,
     projectlessHostId,
     projectlessPairing,

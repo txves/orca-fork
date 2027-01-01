@@ -1,15 +1,13 @@
 import type React from 'react'
 import type { AppChromeLayout } from './use-app-chrome-layout'
-import {
-  LeftPluginPanel,
-  LeftPluginRailButtons
-} from '@/components/left-plugin-panel/LeftPluginPanel'
+import { LeftPluginPanel } from '@/components/left-plugin-panel/LeftPluginPanel'
 
 type LeftColumnLayout = Pick<
   AppChromeLayout,
   | 'appRailVisible'
   | 'showSidebar'
   | 'sidebarOpen'
+  | 'leftColumnOpen'
   | 'listHiddenByRailPage'
   | 'leftTitlebarChromeLayout'
   | 'leftSidebarStyle'
@@ -59,7 +57,7 @@ export function AppShellLeftColumn({
         }
         style={
           railOn
-            ? layout.sidebarOpen
+            ? layout.leftColumnOpen
               ? layout.leftSidebarStyle
               : undefined
             : {
@@ -78,7 +76,7 @@ export function AppShellLeftColumn({
     <div
       // Rail pages' ⌘F treats focus left here (rail, list, left titlebar) as page focus.
       data-app-left-column=""
-      data-sidebar-tinted={layout.sidebarOpen && layout.leftSidebarStyle ? '' : undefined}
+      data-sidebar-tinted={layout.leftColumnOpen && layout.leftSidebarStyle ? '' : undefined}
       className={
         railOn
           ? 'relative flex min-h-0 shrink-0 flex-row'
@@ -91,7 +89,6 @@ export function AppShellLeftColumn({
         <div key="app-rail" className="flex min-h-0 shrink-0 flex-col">
           {/* The left titlebar covers this gap so the traffic-light row spans rail and list. */}
           {shouldMount ? <div className="h-(--app-header-height) shrink-0" /> : null}
-          <LeftPluginRailButtons style={layout.leftSidebarStyle} />
           {rail}
         </div>
       ) : null}

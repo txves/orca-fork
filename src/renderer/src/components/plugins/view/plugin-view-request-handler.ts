@@ -52,8 +52,15 @@ import {
   pluginEditorOpened,
   runBuiltInAction
 } from './plugin-view-host-actions'
-import { draftChat, openChat, openProjectSettings, readActiveTab } from './plugin-view-fork-actions'
-import { showLeftPluginPanel } from '../../left-plugin-panel/left-plugin-panel-state'
+import {
+  draftChat,
+  openChat,
+  openProjectSettings,
+  readActiveTab,
+  readStartPage,
+  startChat
+} from './plugin-view-fork-actions'
+import { showLeftPluginPanel } from '../../app-rail/left-plugin-panel-state'
 
 type Failure = Extract<PluginViewReply, { ok: false }>
 
@@ -285,6 +292,18 @@ export async function handlePluginViewRequest(
       case 'draft-chat':
         draftChat(request.draft)
         return { requestId: request.requestId, ok: true }
+      case 'start-chat': {
+        const startPage = startChat(request.start)
+        return startPage
+          ? { requestId: request.requestId, ok: true, startPage }
+          : fail(
+              request.requestId,
+              'action_unavailable',
+              "Turn on the unified sidebar in Orca's settings to use its new-thread page."
+            )
+      }
+      case 'started-chat':
+        return { requestId: request.requestId, ok: true, startPage: readStartPage(request.page) }
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
