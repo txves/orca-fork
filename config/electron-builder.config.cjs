@@ -1018,7 +1018,8 @@ module.exports = {
     artifactName: getWindowsInstallerArtifactName(),
     shortcutName: '${productName}',
     uninstallDisplayName: '${productName}',
-    createDesktopShortcut: 'always',
+    // Fork: a manual install over the top leaves a deleted desktop shortcut deleted.
+    createDesktopShortcut: true,
     // One NSIS include hosts update-guarded daemon cleanup and additive markdown Open With registration.
     // Avoid fileAssociations: it would steal default .md ownership; see the include’s header.
     include: resolve(__dirname, 'nsis', 'orca-installer-hooks.nsh')
