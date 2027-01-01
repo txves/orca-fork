@@ -4,6 +4,7 @@ import {
   type PluginViewWslHost,
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
+import type { PluginActiveTab } from '#shared/plugins/workers/plugin-host-api-fork'
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -19,6 +20,8 @@ export type PluginHostRendererActions = {
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string, wslHosts: WslHosts): Promise<void>
   openWslHostWorkspace(workspaceId: string, wslHosts: WslHosts): Promise<void>
+  readActiveTab(): Promise<PluginActiveTab | null>
+  openProjectSettings(projectId: string): Promise<void>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
@@ -39,7 +42,7 @@ export function getPluginHostRendererActions(
   pluginKey: string,
   scope: PluginHostCallScope
 ): PluginHostRendererActions | null {
-  async function ask(body: PluginViewRequestBody): Promise<void> {
+  async function answer(body: PluginViewRequestBody) {
     const pending = request?.(body, pluginKey, scope) ?? null
     if (!pending) {
       throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
@@ -52,6 +55,10 @@ export function getPluginHostRendererActions(
         reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE || reply.code === 'action_unavailable'
       throw new PluginHostCallError(unavailable ? 'unavailable' : 'action_failed', reply.message)
     }
+    return reply
+  }
+  async function ask(body: PluginViewRequestBody): Promise<void> {
+    await answer(body)
   }
   return request
     ? {
@@ -61,7 +68,9 @@ export function getPluginHostRendererActions(
         openFolderWorkspace: (folderWorkspaceId, wslHosts) =>
           ask({ kind: 'open-folder-workspace', folderWorkspaceId, wslHosts }),
         openWslHostWorkspace: (workspaceId, wslHosts) =>
-          ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts })
+          ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts }),
+        readActiveTab: async () => (await answer({ kind: 'read-active-tab' })).activeTab ?? null,
+        openProjectSettings: (projectId) => ask({ kind: 'open-project-settings', projectId })
       }
     : null
 }

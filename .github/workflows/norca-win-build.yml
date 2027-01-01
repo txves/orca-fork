@@ -1,0 +1,119 @@
+name: Norca Windows Build
+
+# Fork only: an unsigned Windows x64 installer with the left plugin panel, then a gate that installs the official
+# release, installs this build over it, and goes back. The steps follow dev-channel-win-build.yml.
+
+on:
+  push:
+    branches: ['norca/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: norca-win-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      JOBS: max
+      NODE_OPTIONS: --max-old-space-size=4096
+      TrackFileAccess: 'false'
+    steps:
+      - name: Enable parallel checkout
+        shell: bash
+        run: git config --global checkout.workers 0
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Tests and workflows are not in the installer, so a gate-only change reuses the last one.
+      - name: Identify the packaged source
+        id: source
+        shell: bash
+        run: echo "hash=$(git ls-tree HEAD | grep -vE "$(printf '\t')(tests|docs|\.github)$" | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+
+      - name: Reuse an installer built from the same source
+        id: built
+        uses: actions/cache@v5
+        with:
+          path: dist/orca-windows-setup.exe
+          key: norca-installer-${{ steps.source.outputs.hash }}
+
+      - uses: pnpm/setup@v2
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          install: false
+
+      - uses: actions/setup-node@v6
+        if: steps.built.outputs.cache-hit != 'true'
+        id: setup-node
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Build desktop Rust helpers
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node config/scripts/native-build/windows/build-windows-cli-launcher.mjs
+          node config/scripts/native-build/windows/build-windows-agent-hook.mjs
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+
+      - name: Install dependencies
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild bun
+          pnpm run --if-present build:packages
+
+      - uses: ./.github/actions/prepare-native-runtime
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+          persist-native-cache: 'false'
+
+      - uses: ./.github/actions/install-mobile-dependencies
+        if: steps.built.outputs.cache-hit != 'true'
+
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+        if: steps.built.outputs.cache-hit != 'true'
+
+      - name: Build app
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: pnpm build:release
+
+      # No orcad template: this build has no SSH or WSL hosts to deploy it to.
+      - name: Package
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          ORCA_BUILD_COMMIT: ${{ github.sha }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-win32-x64.exe
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+        run: |
+          set -euo pipefail
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: orca-norca-windows-setup
+          path: dist/orca-windows-setup.exe
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

@@ -6,6 +6,7 @@ import {
   type PluginViewReply,
   type PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
+import { isLeftPluginPanel } from '#shared/plugins/view/left-plugin-panel'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -51,6 +52,8 @@ import {
   pluginEditorOpened,
   runBuiltInAction
 } from './plugin-view-host-actions'
+import { openProjectSettings, readActiveTab } from './plugin-view-fork-actions'
+import { showLeftPluginPanel } from '../../left-plugin-panel/left-plugin-panel-state'
 
 type Failure = Extract<PluginViewReply, { ok: false }>
 
@@ -121,9 +124,13 @@ async function openPanel(
   if (blocked) {
     return blocked
   }
-  const state = useAppStore.getState()
-  state.setRightSidebarTab(tabKey)
-  state.setRightSidebarOpen(true)
+  if (isLeftPluginPanel(panelId)) {
+    showLeftPluginPanel(tabKey)
+  } else {
+    const state = useAppStore.getState()
+    state.setRightSidebarTab(tabKey)
+    state.setRightSidebarOpen(true)
+  }
   if (!capture) {
     return { requestId, ok: true }
   }
@@ -266,6 +273,11 @@ export async function handlePluginViewRequest(
         return openFolderWorkspace(request)
       case 'open-wsl-host-workspace':
         return openWslHostWorkspace(request)
+      case 'read-active-tab':
+        return { requestId: request.requestId, ok: true, activeTab: readActiveTab() }
+      case 'open-project-settings':
+        openProjectSettings(request.projectId)
+        return { requestId: request.requestId, ok: true }
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)

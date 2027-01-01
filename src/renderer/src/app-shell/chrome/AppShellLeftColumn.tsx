@@ -1,5 +1,9 @@
 import type React from 'react'
 import type { AppChromeLayout } from './use-app-chrome-layout'
+import {
+  LeftPluginPanel,
+  LeftPluginRailButtons
+} from '@/components/left-plugin-panel/LeftPluginPanel'
 
 type LeftColumnLayout = Pick<
   AppChromeLayout,
@@ -87,9 +91,11 @@ export function AppShellLeftColumn({
         <div key="app-rail" className="flex min-h-0 shrink-0 flex-col">
           {/* The left titlebar covers this gap so the traffic-light row spans rail and list. */}
           {shouldMount ? <div className="h-(--app-header-height) shrink-0" /> : null}
+          <LeftPluginRailButtons style={layout.leftSidebarStyle} />
           {rail}
         </div>
       ) : null}
+      {railOn ? <LeftPluginPanel key="left-plugin-panel" style={layout.leftSidebarStyle} /> : null}
       {layout.showSidebar ? (
         // Keep a shrinkable flex viewport below the fixed header so the sidebar can scroll.
         <div

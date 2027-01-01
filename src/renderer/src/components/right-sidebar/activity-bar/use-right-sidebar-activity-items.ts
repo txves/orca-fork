@@ -41,6 +41,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { usePublishedBotsNeedsYou } from '../../bots/needs-you/bot-needs-you-published'
 import { useBotGroupMembers } from '../../bots/groups/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
+import { isLeftPluginPanel } from '#shared/plugins/view/left-plugin-panel'
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
@@ -136,7 +137,7 @@ export function useRightSidebarActivityItems({
   )
   const pluginPanels = usePluginPanels()
   const visiblePluginPanels = useMemo(
-    () => (pluginSystemEnabled ? pluginPanels : []),
+    () => (pluginSystemEnabled ? pluginPanels.filter((panel) => !isLeftPluginPanel(panel.id)) : []),
     [pluginPanels, pluginSystemEnabled]
   )
   const installedPlugins = usePluginPanelsStore((s) => s.plugins)

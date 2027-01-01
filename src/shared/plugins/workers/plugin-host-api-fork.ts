@@ -1,0 +1,97 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { spec, WORKER_ONLY } from './plugin-host-method-spec'
+
+/** Methods only the txves/orca-fork build has. `proposed` offers them to development plugins alone and keeps them
+ *  out of the published method list, docs, typings and `api.minor`. */
+
+/** The plugin that may act on chats through this build. */
+export const NORCA_PLUGIN_KEY = 'local.norca'
+
+const params = lazyZodSchema(() => z.record(z.string(), z.unknown()).default({}))
+const runtimeAnswer = lazyZodSchema(() => z.unknown())
+
+export const pluginActiveTabSchema = lazyZodSchema(() =>
+  z.object({
+    /** Stable across restarts: a terminal's UUID, or an editor's file path. */
+    id: z.string(),
+    /** What the tab shows: a terminal tab id, file path or chat session id. */
+    entityId: z.string(),
+    workspaceId: z.string(),
+    contentType: z.string(),
+    title: z.string(),
+    /** Empty when nothing is selected, or the selection is inside another frame. */
+    selectedText: z.string()
+  })
+)
+export type PluginActiveTab = z.output<typeof pluginActiveTabSchema>
+
+const noParams = lazyZodSchema(() => z.undefined().or(z.strictObject({})))
+const activeTabResult = lazyZodSchema(() => z.object({ tab: pluginActiveTabSchema.nullable() }))
+const readParams = lazyZodSchema(() =>
+  z.strictObject({ method: z.enum(['worktree.ps', 'threads.list']), params })
+)
+const changeParams = lazyZodSchema(() =>
+  z.strictObject({
+    method: z.enum([
+      'agent.launch',
+      'agentSession.rename',
+      'agentSession.reveal',
+      'agentSession.delete',
+      'threads.change'
+    ]),
+    params
+  })
+)
+const projectParams = lazyZodSchema(() =>
+  z.strictObject({ projectId: z.string().min(1).max(4096) })
+)
+const okResult = lazyZodSchema(() => z.object({ ok: z.literal(true) }))
+
+export const PLUGIN_FORK_API = {
+  'tabs.readActive': spec({
+    summary:
+      "The tab in front of Orca's window and the text selected in it; `tab` is null while none is in front.",
+    since: 0,
+    proposed: true,
+    scope: 'active-workspace',
+    capability: 'workspace:read',
+    mutation: false,
+    surfaces: WORKER_ONLY,
+    params: noParams,
+    result: activeTabResult
+  }),
+  'norca.read': spec({
+    summary: 'Norca only: reads agent rows and closed threads.',
+    since: 0,
+    proposed: true,
+    scope: 'any-workspace',
+    capability: 'workspace:read',
+    mutation: false,
+    surfaces: WORKER_ONLY,
+    params: readParams,
+    result: runtimeAnswer
+  }),
+  'norca.change': spec({
+    summary: 'Norca only: starts, names, opens, deletes, completes and snoozes chats.',
+    since: 0,
+    proposed: true,
+    scope: 'any-workspace',
+    capability: 'agent:launch',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: changeParams,
+    result: runtimeAnswer
+  }),
+  'norca.openProjectSettings': spec({
+    summary: "Norca only: opens a project's page in Orca's settings.",
+    since: 0,
+    proposed: true,
+    scope: 'desktop',
+    capability: 'workspace:write',
+    mutation: false,
+    surfaces: WORKER_ONLY,
+    params: projectParams,
+    result: okResult
+  })
+}

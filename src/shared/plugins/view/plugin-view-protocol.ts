@@ -8,6 +8,7 @@ import type { PluginDeclarativeNode } from '../declarative/plugin-declarative-ca
 import type { PluginShotAct, PluginShotActResult } from './plugin-shot-acts'
 import type { PluginCommandAliasActionId } from '../contributions/plugin-command-actions'
 import type { PluginPanelActionCall } from '../frames/plugin-frame-bridge'
+import type { PluginActiveTab } from '../workers/plugin-host-api-fork'
 
 export const PLUGIN_VIEW_REQUEST_CHANNEL = 'plugins:viewRequest'
 export const PLUGIN_VIEW_REPLY_CHANNEL = 'plugins:viewReply'
@@ -104,6 +105,9 @@ export type PluginViewRequestBody =
       workspaceId: string
       wslHosts: readonly PluginViewWslHost[] | null
     }
+  /** Fork: `tabs.readActive` and `norca.openProjectSettings`. */
+  | { kind: 'read-active-tab' }
+  | { kind: 'open-project-settings'; projectId: string }
 
 type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
@@ -140,7 +144,13 @@ export type PluginViewDrawnPanel = {
 
 export type PluginViewReply =
   /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back. */
-  | { requestId: string; ok: true; panel?: PluginViewDrawnPanel; restored?: boolean }
+  | {
+      requestId: string
+      ok: true
+      panel?: PluginViewDrawnPanel
+      restored?: boolean
+      activeTab?: PluginActiveTab | null
+    }
   | { requestId: string; ok: false; code: string; message: string }
 
 /** The renderer could not show the view; `code` is a stable reason callers may branch on. */
