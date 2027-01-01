@@ -12,23 +12,6 @@ export const NORCA_PLUGIN_KEY = 'local.norca'
 const params = lazyZodSchema(() => z.record(z.string(), z.unknown()).default({}))
 const runtimeAnswer = lazyZodSchema(() => z.unknown())
 
-export const pluginActiveTabSchema = lazyZodSchema(() =>
-  z.object({
-    /** Names this tab until it is closed, restarts included. */
-    id: z.string(),
-    /** What the tab shows: a terminal tab id, file path or chat session id. */
-    entityId: z.string(),
-    workspaceId: z.string(),
-    contentType: z.string(),
-    title: z.string(),
-    /** Empty when nothing is selected, or the selection is inside another frame. */
-    selectedText: z.string()
-  })
-)
-export type PluginActiveTab = z.output<typeof pluginActiveTabSchema>
-
-const noParams = lazyZodSchema(() => z.undefined().or(z.strictObject({})))
-const activeTabResult = lazyZodSchema(() => z.object({ tab: pluginActiveTabSchema.nullable() }))
 const readParams = lazyZodSchema(() =>
   z.strictObject({ method: z.enum(['worktree.ps', 'threads.list']), params })
 )
@@ -83,19 +66,16 @@ export type PluginStartPage = z.output<typeof pluginStartPageSchema>
 const startedChatParams = lazyZodSchema(() => z.strictObject({ page: startPageId }))
 const okResult = lazyZodSchema(() => z.object({ ok: z.literal(true) }))
 
+/** What a `norca.*` call has the window do. */
+export type PluginForkAction =
+  | { kind: 'open-project-settings'; projectId: string }
+  | { kind: 'open-chat'; chat: PluginChat }
+  | { kind: 'draft-chat'; draft: PluginChatDraft }
+  | { kind: 'start-chat'; start: PluginChatStart }
+  | { kind: 'started-chat'; page: string }
+  | { kind: 'discard-start'; page: string }
+
 export const PLUGIN_FORK_API = {
-  'tabs.readActive': spec({
-    summary:
-      "The tab in front of Orca's window and the text selected in it; `tab` is null while none is in front.",
-    since: 0,
-    proposed: true,
-    scope: 'active-workspace',
-    capability: 'workspace:read',
-    mutation: false,
-    surfaces: WORKER_ONLY,
-    params: noParams,
-    result: activeTabResult
-  }),
   'norca.read': spec({
     summary: 'Norca only: reads agent rows and closed threads.',
     since: 0,

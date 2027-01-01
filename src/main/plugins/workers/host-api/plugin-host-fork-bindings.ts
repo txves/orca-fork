@@ -1,5 +1,9 @@
 import { PLUGIN_HOST_API } from '#shared/plugins/workers/plugin-host-api'
-import { NORCA_PLUGIN_KEY } from '#shared/plugins/workers/plugin-host-api-fork'
+import {
+  NORCA_PLUGIN_KEY,
+  type PluginForkAction,
+  type PluginStartPage
+} from '#shared/plugins/workers/plugin-host-api-fork'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   bind,
@@ -38,40 +42,47 @@ async function runtimeCall(
   })
 }
 
+async function inWindow(
+  ctx: PluginHostMethodContext,
+  action: PluginForkAction
+): Promise<{ ok: true }> {
+  requireNorca(ctx)
+  await pluginHostRenderer(ctx.services).fork(action)
+  return { ok: true }
+}
+
+async function startPage(
+  ctx: PluginHostMethodContext,
+  action: PluginForkAction
+): Promise<PluginStartPage> {
+  requireNorca(ctx)
+  const page = await pluginHostRenderer(ctx.services).fork(action)
+  if (!page) {
+    throw new PluginHostCallError('action_failed', 'Orca did not name the page')
+  }
+  return page
+}
+
 export const PLUGIN_FORK_HANDLERS = {
-  'tabs.readActive': bind(PLUGIN_HOST_API['tabs.readActive'], async (_params, { services }) => ({
-    tab: await pluginHostRenderer(services).readActiveTab()
-  })),
   'norca.read': bind(PLUGIN_HOST_API['norca.read'], (call, ctx) => runtimeCall(ctx, call)),
   'norca.change': bind(PLUGIN_HOST_API['norca.change'], (call, ctx) => runtimeCall(ctx, call)),
-  'norca.openChat': bind(PLUGIN_HOST_API['norca.openChat'], async (chat, ctx) => {
-    requireNorca(ctx)
-    await pluginHostRenderer(ctx.services).openChat(chat)
-    return { ok: true as const }
-  }),
-  'norca.draftChat': bind(PLUGIN_HOST_API['norca.draftChat'], async (draft, ctx) => {
-    requireNorca(ctx)
-    await pluginHostRenderer(ctx.services).draftChat(draft)
-    return { ok: true as const }
-  }),
-  'norca.startChat': bind(PLUGIN_HOST_API['norca.startChat'], (start, ctx) => {
-    requireNorca(ctx)
-    return pluginHostRenderer(ctx.services).startChat(start)
-  }),
-  'norca.startedChat': bind(PLUGIN_HOST_API['norca.startedChat'], ({ page }, ctx) => {
-    requireNorca(ctx)
-    return pluginHostRenderer(ctx.services).startedChat(page)
-  }),
-  'norca.discardStart': bind(PLUGIN_HOST_API['norca.discardStart'], ({ page }, ctx) => {
-    requireNorca(ctx)
-    return pluginHostRenderer(ctx.services).discardStart(page)
-  }),
+  'norca.openChat': bind(PLUGIN_HOST_API['norca.openChat'], (chat, ctx) =>
+    inWindow(ctx, { kind: 'open-chat', chat })
+  ),
+  'norca.draftChat': bind(PLUGIN_HOST_API['norca.draftChat'], (draft, ctx) =>
+    inWindow(ctx, { kind: 'draft-chat', draft })
+  ),
+  'norca.startChat': bind(PLUGIN_HOST_API['norca.startChat'], (start, ctx) =>
+    startPage(ctx, { kind: 'start-chat', start })
+  ),
+  'norca.startedChat': bind(PLUGIN_HOST_API['norca.startedChat'], ({ page }, ctx) =>
+    startPage(ctx, { kind: 'started-chat', page })
+  ),
+  'norca.discardStart': bind(PLUGIN_HOST_API['norca.discardStart'], ({ page }, ctx) =>
+    startPage(ctx, { kind: 'discard-start', page })
+  ),
   'norca.openProjectSettings': bind(
     PLUGIN_HOST_API['norca.openProjectSettings'],
-    async ({ projectId }, ctx) => {
-      requireNorca(ctx)
-      await pluginHostRenderer(ctx.services).openProjectSettings(projectId)
-      return { ok: true as const }
-    }
+    ({ projectId }, ctx) => inWindow(ctx, { kind: 'open-project-settings', projectId })
   )
 } satisfies Record<string, BoundPluginHostMethod>

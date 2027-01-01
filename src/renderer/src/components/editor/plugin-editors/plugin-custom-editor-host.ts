@@ -227,7 +227,6 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
 
   return {
     channel: {
-      readFile: options.readFile,
       claim(data) {
         if (viewState.claim(data)) {
           return true

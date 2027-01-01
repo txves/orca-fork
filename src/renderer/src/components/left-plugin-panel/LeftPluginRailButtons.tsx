@@ -1,7 +1,12 @@
 import type React from 'react'
 import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
 import { navigateFromRail } from '@/components/app-rail/app-rail-navigation'
-import { APP_RAIL_ICON_SIZE, AppRailButton, RailItem } from '@/components/app-rail/AppRailButton'
+import {
+  APP_RAIL_ICON_SIZE,
+  AppRailButton,
+  RailItem,
+  type AppRailItemId
+} from '@/components/app-rail/AppRailButton'
 import {
   showLeftPluginPanel,
   useLeftPluginPanelStore
@@ -19,7 +24,8 @@ export function LeftPluginRailButtons(): React.JSX.Element {
         return (
           <RailItem key={panel.tabKey} tooltip={panel.title}>
             <AppRailButton
-              itemId={`plugin:${panel.tabKey}`}
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only names the element; the rail's own items never start with `plugin:`.
+              itemId={`plugin:${panel.tabKey}` as AppRailItemId}
               icon={<Icon size={APP_RAIL_ICON_SIZE} />}
               label={panel.title}
               active={active}

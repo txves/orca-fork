@@ -49,17 +49,26 @@ function PacedUsageBar({
   const even = 100 * (display === 'used' ? 1 - timeLeft : timeLeft)
   const isSpare = display === 'used' ? shown < even : shown > even
   return (
-    <span data-usage-bar className={cn('relative h-1 rounded-[1px] bg-foreground/15', widthClass)}>
-      <span
-        className="absolute inset-y-0 left-0 rounded-[1px] bg-muted-foreground/70"
-        style={{ width: `${shown}%` }}
-      />
-      {isSpare && !isBlocked ? (
+    <span
+      data-usage-bar
+      className={cn(
+        'relative h-1 rounded-[2px] bg-foreground/10 ring-1 ring-foreground/25',
+        widthClass
+      )}
+    >
+      {/* Rounds the fill at the bar's ends; the mark below reaches past them. */}
+      <span className="absolute inset-0 overflow-hidden rounded-[2px]">
         <span
-          className="absolute inset-y-0 bg-status-success"
-          style={{ left: `${Math.min(shown, even)}%`, width: `${Math.abs(shown - even)}%` }}
+          className="absolute inset-y-0 left-0 bg-muted-foreground/70"
+          style={{ width: `${shown}%` }}
         />
-      ) : null}
+        {isSpare && !isBlocked ? (
+          <span
+            className="absolute inset-y-0 bg-status-success"
+            style={{ left: `${Math.min(shown, even)}%`, width: `${Math.abs(shown - even)}%` }}
+          />
+        ) : null}
+      </span>
       {isBlocked ? null : (
         <span
           className="absolute -inset-y-[2px] -ml-px w-[2px] bg-foreground"

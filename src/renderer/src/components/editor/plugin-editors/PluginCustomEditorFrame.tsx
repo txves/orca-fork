@@ -165,7 +165,6 @@ export default function PluginCustomEditorFrame({
           setWithLRU(pluginEditorViewStateCache, key, json, undefined, owner)
         }
       },
-      readFile: () => readPluginEditorFile(latestRef.current.viewStateOwner),
       onKeyChord: (chord, context) => {
         const event = new KeyboardEvent('keydown', chord)
         // Why: chords are posted by frame code, so only one riding real user input may save.
@@ -180,6 +179,7 @@ export default function PluginCustomEditorFrame({
         void latestRef.current.onSave(created.currentText())
       }
     })
+    created.channel.readFile = () => readPluginEditorFile(latestRef.current.viewStateOwner)
     return created
   }, [isBinary])
 

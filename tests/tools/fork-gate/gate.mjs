@@ -104,8 +104,17 @@ const visible = (selector) => page.locator(`${selector}:visible`)
 const chatTab = (title) =>
   visible('[data-testid="sortable-tab"]').filter({ hasText: title }).first()
 const openChat = (sessionId) => norca('norca.openChat', { sessionId, workspaceId: worktreeId })
-const frontIs = (entityId, message) =>
-  until(async () => (await norca('tabs.readActive')).tab?.entityId === entityId, message)
+/** The id of the selected tab with this name; each half of a split has its own. */
+const frontTab = (name) =>
+  until(
+    () =>
+      page.evaluate((text) => {
+        const tabs = [...document.querySelectorAll('[data-tab-id][data-active="true"]')]
+        return tabs.find((tab) => tab.checkVisibility() && tab.innerText.includes(text))?.dataset
+          .tabId
+      }, name),
+    `${name} in front`
+  )
 const sentPrompts = () => (existsSync(inputsLog) ? readFileSync(inputsLog, 'utf8') : '')
 
 // --- Install and data evidence ---
@@ -212,7 +221,7 @@ await check('official: a workspace with a terminal, a chat and the plugins', asy
 await check(
   'official: refuses the fork methods, and puts the left panel in the right sidebar',
   async () => {
-    const answer = await callPlugin('norca', 'tabs.readActive')
+    const answer = await callPlugin('norca', 'norca.read', { method: 'worktree.ps' })
     console.log('     official answer:', JSON.stringify(answer))
     assert.ok(answer.error)
     await page.locator('[aria-label*="Gate left-tasks"]').first().waitFor({ state: 'attached' })
@@ -310,44 +319,12 @@ await check("left panel: Ctrl+B shows Orca's list again, and once more the panel
   await page.keyboard.press('Control+b')
   await railShows('Gate left-tasks')
 })
-await check('front tab: terminal, chat and editor give their id and selected text', async () => {
+await check('open: brings a chat behind a terminal to the front', async () => {
+  // As a task's chat is when it is clicked in the panel.
   await createTerminalTab(page)
-  await typeLine(page, 'echo picked-in-terminal')
-  await sleep(2_000)
-  const screen = (await norca('tabs.readActive')).tab.entityId
-  const box = await visible(`[data-terminal-tab-id="${screen}"] .xterm-screen`)
-    .first()
-    .boundingBox()
-  await page.mouse.move(box.x + 2, box.y + 4)
-  await page.mouse.down()
-  await page.mouse.move(box.x + box.width - 60, box.y + 120, { steps: 8 })
-  await page.mouse.up()
-  const terminal = (await norca('tabs.readActive')).tab
-  assert.equal(terminal.contentType, 'terminal')
-  assert.match(terminal.selectedText, /picked-in-terminal/)
-
-  // The chat's tab is behind the terminal here, as it is when a task's chat is clicked in the panel.
   await openChat(oldChat)
-  await frontIs(oldChat, 'the open chat in front')
-  const answer = page.getByText('Answer on the official build', { exact: true }).last()
-  await answer.waitFor()
-  await answer.click({ clickCount: 3 })
-  const chat = await until(async () => {
-    const { tab } = await norca('tabs.readActive')
-    return tab.selectedText && tab
-  }, 'text selected in the chat')
-  assert.match(chat.selectedText, /Answer on the official build/)
-  console.log('     chat tab:', JSON.stringify(chat))
-
-  await norca('editor.open', { workspaceId: worktreeId, path: 'gate.txt' })
-  await visible('.monaco-editor .view-lines').first().click()
-  await page.keyboard.press('Control+a')
-  const editor = await until(async () => {
-    const { tab } = await norca('tabs.readActive')
-    return tab.contentType === 'editor' && tab.selectedText && tab
-  }, 'text selected in the editor')
-  assert.match(editor.selectedText, /selected in the editor/)
-  assert.match(editor.entityId, /gate\.txt/)
+  await frontTab('Official chat')
+  await page.getByText('Answer on the official build', { exact: true }).last().waitFor()
 })
 let chat
 await check('new chat: starts in main as an unsent draft and takes its name', async () => {
@@ -422,7 +399,6 @@ async function sendStartPage(opened) {
     60_000
   )
   console.log('     became:', JSON.stringify(became))
-  await frontIs(became.chat.sessionId, 'the new chat in front')
   return became.chat
 }
 await check("start page: opens in main with the task's text, and names its chat", async () => {
@@ -463,6 +439,7 @@ await check('start page: a new workspace picked there is where its chat is', asy
     .click()
   const started = await sendStartPage(opened)
   assert.notEqual(started.workspaceId, worktreeId)
+  await page.getByText('From a new workspace', { exact: true }).last().waitFor()
   await shot('11-new-workspace-chat')
 })
 await check('start page: discarded, it closes and its text is gone', async () => {
@@ -487,8 +464,8 @@ await check('custom editor: each half of a split is told its own file and tab', 
     await norca('editor.open', { workspaceId: worktreeId, path: file })
     tabs.push(
       await until(async () => {
-        const { tab } = await norca('tabs.readActive')
-        return tab?.contentType === 'editor' && !tabs.includes(tab.id) && tab.id
+        const id = await frontTab('same.gate-norca')
+        return !tabs.includes(id) && id
       }, `${file} in front`)
     )
   }
@@ -510,8 +487,7 @@ await check('custom editor: each half of a split is told its own file and tab', 
 })
 await check('open: brings a completed chat back in a tab', async () => {
   await openChat(chat)
-  await chatTab('Task from Notion').waitFor()
-  await frontIs(chat, 'the completed chat in front')
+  await frontTab('Task from Notion')
 })
 await check('snooze: hides a chat until a date years away, and closes its tab', async () => {
   const { thread } = await until(async () => {
@@ -563,8 +539,7 @@ await check("project settings: opens the project's own page", async () => {
   await shot('8-project-settings')
   await page.keyboard.press('Escape')
 })
-await check('guards: another plugin may read the front tab but act on no chat', async () => {
-  assert.ok(!(await callPlugin('other', 'tabs.readActive')).error)
+await check('guards: another plugin may act on no chat', async () => {
   for (const [method, params] of [
     ['norca.read', { method: 'worktree.ps', params: {} }],
     ['norca.change', { method: 'agentSession.delete', params: { sessionId: oldChat } }],
@@ -580,18 +555,14 @@ await check('guards: another plugin may read the front tab but act on no chat', 
     (await callPlugin('norca', 'norca.change', { method: 'worktree.rm', params: {} })).error
   )
 })
-await check('front tab: keeps its id, and the left panel its place, after a restart', async () => {
+await check('restart: an editor keeps its tab id, and the left panel its place', async () => {
   await norca('editor.open', { workspaceId: worktreeId, path: 'gate.txt' })
-  const front = async () => (await norca('tabs.readActive')).tab
-  const before = await until(async () => {
-    const tab = await front()
-    return tab?.contentType === 'editor' && tab
-  }, 'the editor in front')
+  const before = await frontTab('gate.txt')
   await sleep(2_000)
   await closeApp(app, 20_000)
   app = await launch(exePath)
   await pluginsRun()
-  assert.equal((await until(front, 'a tab in front', 60_000)).id, before.id)
+  await visible(`[data-tab-id="${before}"]`).first().waitFor({ timeout: 60_000 })
   await railShows('Gate left-tasks')
 })
 await closeApp(app, 20_000)

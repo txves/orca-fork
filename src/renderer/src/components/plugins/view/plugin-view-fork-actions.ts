@@ -1,14 +1,13 @@
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/chat-pane-address'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
-  PluginActiveTab,
   PluginChat,
   PluginChatDraft,
   PluginChatStart,
+  PluginForkAction,
   PluginStartPage
 } from '#shared/plugins/workers/plugin-host-api-fork'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
-import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { readStartPageChat } from '@/lib/workspace/creation/start-page-chats'
 import type { ComposerModalData } from '@/components/new-workspace/composer/composer-modal-data'
@@ -25,59 +24,16 @@ import {
 } from '@/store/slices/ui/start-page-state'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 
-/** Fork: what `tabs.readActive` and the window actions of `norca.*` do in this window. */
+/** Fork: what the window actions of `norca.*` do in this window. */
 
-/** xterm draws its own selection; a copy event is how it hands that text out, and writes nothing to the clipboard. */
-function terminalSelection(tabId: string): string {
-  const screens = document.querySelectorAll(`[data-terminal-tab-id="${CSS.escape(tabId)}"] .xterm`)
-  for (const screen of screens) {
-    const clipboardData = new DataTransfer()
-    screen.dispatchEvent(new ClipboardEvent('copy', { clipboardData, cancelable: true }))
-    const text = clipboardData.getData('text/plain')
-    if (text) {
-      return text
-    }
-  }
-  return ''
-}
-
-function codeEditorSelection(): string {
-  for (const editor of editorModelRegistry.get()?.editor.getEditors() ?? []) {
-    const selection = editor.getSelection()
-    if (selection && !selection.isEmpty() && editor.getDomNode()?.checkVisibility()) {
-      return editor.getModel()?.getValueInRange(selection) ?? ''
-    }
-  }
-  return ''
-}
-
-export function readActiveTab(): PluginActiveTab | null {
-  const tab = selectFrontTab(useAppStore.getState())
-  if (!tab) {
-    return null
-  }
-  const selectedText =
-    (tab.contentType === 'terminal' ? terminalSelection(tab.entityId) : '') ||
-    (tab.contentType === 'editor' || tab.contentType === 'diff' ? codeEditorSelection() : '') ||
-    (window.getSelection()?.toString() ?? '')
-  return {
-    id: tab.id,
-    entityId: tab.entityId,
-    workspaceId: tab.worktreeId,
-    contentType: tab.contentType,
-    title: tab.customLabel ?? tab.generatedLabel ?? tab.label,
-    selectedText
-  }
-}
-
-export function openProjectSettings(projectId: string): void {
+function openProjectSettings(projectId: string): void {
   const store = useAppStore.getState()
   store.openSettingsTarget({ pane: 'repo', repoId: projectId })
   store.openSettingsPage()
 }
 
 /** Opens a chat as a click in Orca's history does, workspace switch and failure notice included. */
-export async function openChat(chat: PluginChat): Promise<boolean> {
+async function openChat(chat: PluginChat): Promise<boolean> {
   const opened = await openAiVaultSessionLazily({
     structuredSession: chat,
     executionHostId: LOCAL_EXECUTION_HOST_ID
@@ -87,7 +43,7 @@ export async function openChat(chat: PluginChat): Promise<boolean> {
 }
 
 /** Held by the draft store, so it also reaches a chat whose tab has not been drawn yet. */
-export function draftChat({ sessionId, workspaceId, text }: PluginChatDraft): void {
+function draftChat({ sessionId, workspaceId, text }: PluginChatDraft): void {
   appendNativeChatDraftCache(structuredAgentSessionDraftScopeKey(sessionId), text, {
     workspaceId,
     executionHostId: LOCAL_EXECUTION_HOST_ID
@@ -96,7 +52,7 @@ export function draftChat({ sessionId, workspaceId, text }: PluginChatDraft): vo
 }
 
 /** Opens Orca's new-thread page with the workspace picked and the text typed in; null without the unified sidebar. */
-export function startChat(start: PluginChatStart): PluginStartPage | null {
+function startChat(start: PluginChatStart): PluginStartPage | null {
   const store = useAppStore.getState()
   if (store.settings?.experimentalUnifiedSidebar !== true) {
     return null
@@ -129,7 +85,7 @@ export function startChat(start: PluginChatStart): PluginStartPage | null {
   return page ? readStartPage(startPageDraftScope(page)) : null
 }
 
-export function readStartPage(page: string): PluginStartPage {
+function readStartPage(page: string): PluginStartPage {
   const chat = readStartPageChat(page)
   if (chat) {
     return { page, state: 'started', chat }
@@ -141,7 +97,7 @@ export function readStartPage(page: string): PluginStartPage {
 }
 
 /** Closing the page drops its saved text too. What was sent from it is still on its way, so that page stays. */
-export function discardStart(page: string): PluginStartPage {
+function discardStart(page: string): PluginStartPage {
   const { startPages, pendingWorktreeCreations } = useAppStore.getState()
   const open = findStartPage(startPages, page)
   if (
@@ -152,4 +108,38 @@ export function discardStart(page: string): PluginStartPage {
     appStoreActions.closeStartPage(open.id)
   }
   return readStartPage(page)
+}
+
+type ForkReply =
+  | { ok: true; startPage?: PluginStartPage }
+  | { ok: false; code: string; message: string }
+
+const fail = (code: string, message: string): ForkReply => ({ ok: false, code, message })
+
+export async function runForkAction(action: PluginForkAction): Promise<ForkReply> {
+  switch (action.kind) {
+    case 'open-project-settings':
+      openProjectSettings(action.projectId)
+      return { ok: true }
+    case 'open-chat':
+      return (await openChat(action.chat))
+        ? { ok: true }
+        : fail('chat_not_opened', 'Orca did not open this chat.')
+    case 'draft-chat':
+      draftChat(action.draft)
+      return { ok: true }
+    case 'start-chat': {
+      const startPage = startChat(action.start)
+      return startPage
+        ? { ok: true, startPage }
+        : fail(
+            'action_unavailable',
+            "Turn on the unified sidebar in Orca's settings to use its new-thread page."
+          )
+    }
+    case 'started-chat':
+      return { ok: true, startPage: readStartPage(action.page) }
+    case 'discard-start':
+      return { ok: true, startPage: discardStart(action.page) }
+  }
 }

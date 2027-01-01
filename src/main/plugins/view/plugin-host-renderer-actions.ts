@@ -5,10 +5,7 @@ import {
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import type {
-  PluginActiveTab,
-  PluginChat,
-  PluginChatDraft,
-  PluginChatStart,
+  PluginForkAction,
   PluginStartPage
 } from '#shared/plugins/workers/plugin-host-api-fork'
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
@@ -26,13 +23,7 @@ export type PluginHostRendererActions = {
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string, wslHosts: WslHosts): Promise<void>
   openWslHostWorkspace(workspaceId: string, wslHosts: WslHosts): Promise<void>
-  readActiveTab(): Promise<PluginActiveTab | null>
-  openProjectSettings(projectId: string): Promise<void>
-  openChat(chat: PluginChat): Promise<void>
-  draftChat(draft: PluginChatDraft): Promise<void>
-  startChat(start: PluginChatStart): Promise<PluginStartPage>
-  startedChat(page: string): Promise<PluginStartPage>
-  discardStart(page: string): Promise<PluginStartPage>
+  fork(action: PluginForkAction): Promise<PluginStartPage | undefined>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
@@ -71,13 +62,6 @@ export function getPluginHostRendererActions(
   async function ask(body: PluginViewRequestBody): Promise<void> {
     await answer(body)
   }
-  async function startPage(body: PluginViewRequestBody): Promise<PluginStartPage> {
-    const { startPage: page } = await answer(body)
-    if (!page) {
-      throw new PluginHostCallError('action_failed', 'Orca did not name the page')
-    }
-    return page
-  }
   return request
     ? {
         openFile: (worktreeId, relativePath, wslHosts) =>
@@ -87,13 +71,7 @@ export function getPluginHostRendererActions(
           ask({ kind: 'open-folder-workspace', folderWorkspaceId, wslHosts }),
         openWslHostWorkspace: (workspaceId, wslHosts) =>
           ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts }),
-        readActiveTab: async () => (await answer({ kind: 'read-active-tab' })).activeTab ?? null,
-        openProjectSettings: (projectId) => ask({ kind: 'open-project-settings', projectId }),
-        openChat: (chat) => ask({ kind: 'open-chat', chat }),
-        draftChat: (draft) => ask({ kind: 'draft-chat', draft }),
-        startChat: (start) => startPage({ kind: 'start-chat', start }),
-        startedChat: (page) => startPage({ kind: 'started-chat', page }),
-        discardStart: (page) => startPage({ kind: 'discard-start', page })
+        fork: async (action) => (await answer({ kind: 'fork', action })).startPage
       }
     : null
 }

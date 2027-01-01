@@ -52,15 +52,7 @@ import {
   pluginEditorOpened,
   runBuiltInAction
 } from './plugin-view-host-actions'
-import {
-  discardStart,
-  draftChat,
-  openChat,
-  openProjectSettings,
-  readActiveTab,
-  readStartPage,
-  startChat
-} from './plugin-view-fork-actions'
+import { runForkAction } from './plugin-view-fork-actions'
 import { showLeftPluginPanel } from '../../app-rail/left-plugin-panel-state'
 
 type Failure = Extract<PluginViewReply, { ok: false }>
@@ -281,32 +273,8 @@ export async function handlePluginViewRequest(
         return openFolderWorkspace(request)
       case 'open-wsl-host-workspace':
         return openWslHostWorkspace(request)
-      case 'read-active-tab':
-        return { requestId: request.requestId, ok: true, activeTab: readActiveTab() }
-      case 'open-project-settings':
-        openProjectSettings(request.projectId)
-        return { requestId: request.requestId, ok: true }
-      case 'open-chat':
-        return (await openChat(request.chat))
-          ? { requestId: request.requestId, ok: true }
-          : fail(request.requestId, 'chat_not_opened', 'Orca did not open this chat.')
-      case 'draft-chat':
-        draftChat(request.draft)
-        return { requestId: request.requestId, ok: true }
-      case 'start-chat': {
-        const startPage = startChat(request.start)
-        return startPage
-          ? { requestId: request.requestId, ok: true, startPage }
-          : fail(
-              request.requestId,
-              'action_unavailable',
-              "Turn on the unified sidebar in Orca's settings to use its new-thread page."
-            )
-      }
-      case 'started-chat':
-        return { requestId: request.requestId, ok: true, startPage: readStartPage(request.page) }
-      case 'discard-start':
-        return { requestId: request.requestId, ok: true, startPage: discardStart(request.page) }
+      case 'fork':
+        return { requestId: request.requestId, ...(await runForkAction(request.action)) }
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)

@@ -7,11 +7,15 @@ import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { noteStartPageChat } from '@/lib/workspace/creation/start-page-chats'
 import { shownStartPage } from '@/store/slices/ui/start-page-state'
+import type { PluginForkAction } from '#shared/plugins/workers/plugin-host-api-fork'
 import { handlePluginViewRequest } from './plugin-view-request-handler'
 
 vi.mock('@/lib/agent-session/open/open-ai-vault-session-lazily', () => ({
   openAiVaultSessionLazily: vi.fn(async () => true)
 }))
+
+const fork = (action: PluginForkAction) =>
+  handlePluginViewRequest({ requestId: '1', kind: 'fork', action })
 
 const plugin = (panelId: string) => ({
   pluginKey: 'local.norca',
@@ -54,7 +58,7 @@ it.each([
 
 it('opens a chat as the history list does, and reports one that did not open', async () => {
   const chat = { sessionId: 's1', workspaceId: 'w1' }
-  const open = () => handlePluginViewRequest({ requestId: '1', kind: 'open-chat', chat })
+  const open = () => fork({ kind: 'open-chat', chat })
   expect(await open()).toEqual({ requestId: '1', ok: true })
   expect(openAiVaultSessionLazily).toHaveBeenCalledWith(
     expect.objectContaining({ structuredSession: chat })
@@ -77,10 +81,7 @@ it('opens a chat as the history list does, and reports one that did not open', a
 
 it("puts a chat's draft in its composer before the tab is drawn", async () => {
   const draft = { sessionId: 's1', workspaceId: 'w1', text: 'First line\n\n- a point' }
-  expect(await handlePluginViewRequest({ requestId: '1', kind: 'draft-chat', draft })).toEqual({
-    requestId: '1',
-    ok: true
-  })
+  expect(await fork({ kind: 'draft-chat', draft })).toEqual({ requestId: '1', ok: true })
   expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey('s1'))).toBe(draft.text)
 })
 
@@ -92,13 +93,8 @@ it('opens the new-thread page filled in, shows it again, and names the chat it b
     agent: 'claude' as const
   }
   const open = (page?: string) =>
-    handlePluginViewRequest({
-      requestId: '1',
-      kind: 'start-chat',
-      start: { ...start, ...(page ? { page } : {}) }
-    })
-  const became = (page: string) =>
-    handlePluginViewRequest({ requestId: '1', kind: 'started-chat', page })
+    fork({ kind: 'start-chat', start: { ...start, ...(page ? { page } : {}) } })
+  const became = (page: string) => fork({ kind: 'started-chat', page })
   expect(await open()).toMatchObject({ ok: false, code: 'action_unavailable' })
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the page actions read only this setting.
@@ -120,8 +116,7 @@ it('opens the new-thread page filled in, shows it again, and names the chat it b
   await open(page)
   expect(shown()?.id).toBe(first)
 
-  const discard = (name: string) =>
-    handlePluginViewRequest({ requestId: '1', kind: 'discard-start', page: name })
+  const discard = (name: string) => fork({ kind: 'discard-start', page: name })
   const launch = Promise.resolve({ kind: 'structured', sessionId: 's1' } as const)
   noteStartPageChat(page, 'w2', launch)
   expect(await discard(page)).toMatchObject({ startPage: { state: 'starting' } })

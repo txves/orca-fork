@@ -10,7 +10,7 @@ export const pluginEditorFileSchema = lazyZodSchema(() =>
     /** Absolute, in the form of the computer the file is on. */
     filePath: z.string().min(1).max(32_768),
     workspaceId: z.string().max(4096),
-    /** The same tab as `tabs.readActive` names with `id`. */
+    /** Names this tab until it is closed, restarts included. */
     tabId: z.string().max(4096),
     /** `local`, `ssh:…` or `runtime:…`; null while Orca cannot tell. */
     hostId: z.string().max(4096).nullable()
