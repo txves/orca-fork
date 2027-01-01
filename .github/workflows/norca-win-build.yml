@@ -117,3 +117,50 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+
+  gate:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Install the app driver
+        shell: bash
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: orca-norca-windows-setup
+          path: .build/fork
+
+      - name: Download the official release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          gh release download "v$version" --repo stablyai/orca --pattern orca-windows-setup.exe --dir .build/official
+
+      - name: Install, upgrade, use and downgrade
+        shell: bash
+        run: node tests/tools/fork-gate/gate.mjs .build/official/orca-windows-setup.exe .build/fork/orca-windows-setup.exe .build/gate-report
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gate-report
+          path: .build/gate-report
+          retention-days: 14
