@@ -43,9 +43,10 @@ export type PluginChatDraft = z.output<typeof draftParams>
 const startPageId = lazyZodSchema(() => z.string().min(1).max(256))
 const startChatParams = lazyZodSchema(() =>
   z.strictObject({
-    projectId: z.string().min(1).max(4096),
+    /** Without one, the chat belongs to no project and gets a folder of its own. */
+    projectId: z.string().min(1).max(4096).optional(),
     /** The workspace picked on the page; the user can pick another or a new one there. */
-    workspaceId: z.string().min(1).max(4096),
+    workspaceId: z.string().min(1).max(4096).optional(),
     text: z.string().max(200_000),
     /** Used where Orca's default agent is Auto or Blank Terminal. The page asks for a chat either way. */
     agent: pluginAgentSchema.optional(),

@@ -51,7 +51,7 @@ function draftChat({ sessionId, workspaceId, text }: PluginChatDraft): void {
   requestNativeChatComposerFocus(structuredAgentSessionTabId(sessionId), { revealDraft: true })
 }
 
-/** Opens Orca's new-thread page with the workspace picked and the text typed in; null without the unified sidebar. */
+/** Opens Orca's new-thread page with the workspace, or No project, picked and the text typed in; null without the unified sidebar. */
 function startChat(start: PluginChatStart): PluginStartPage | null {
   const store = useAppStore.getState()
   if (store.settings?.experimentalUnifiedSidebar !== true) {
@@ -62,13 +62,18 @@ function startChat(start: PluginChatStart): PluginStartPage | null {
   }
   const preferred = store.settings.defaultTuiAgent
   const agent = preferred && preferred !== 'blank' ? preferred : start.agent
+  const { projectId, workspaceId } = start
   const data: ComposerModalData = {
-    initialRepoId: start.projectId,
+    initialRepoId: projectId,
     initialPrompt: start.text,
     resumed: {
-      places: { [`${LOCAL_EXECUTION_HOST_ID} ${start.projectId}`]: start.workspaceId },
+      places:
+        projectId && workspaceId
+          ? { [`${LOCAL_EXECUTION_HOST_ID} ${projectId}`]: workspaceId }
+          : {},
       command: '',
-      projectless: false,
+      projectless: !projectId,
+      ...(!projectId && { projectlessHostId: LOCAL_EXECUTION_HOST_ID }),
       // A terminal agent has no chat to name; without its target the page drops the surface.
       ...(agent && {
         agent: {

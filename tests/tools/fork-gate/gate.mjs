@@ -442,6 +442,23 @@ await check('start page: a new workspace picked there is where its chat is', asy
   await page.getByText('From a new workspace', { exact: true }).last().waitFor()
   await shot('11-new-workspace-chat')
 })
+await check('start page: without a project, its chat is in a folder of its own', async () => {
+  const opened = await norca('norca.startChat', { text: 'reply: No project', agent: 'claude' })
+  await startPage.getByText('reply: No project').waitFor()
+  await shot('11b-no-project')
+  const { sessionId, workspaceId } = await sendStartPage(opened)
+  assert.match(workspaceId, /^folder:/)
+  const row = await until(async () => {
+    const found = await agentRow(sessionId)
+    return found?.thread && !found.thread.running && found
+  }, 'the chat without a project idle')
+  // Closed, its folder leaves `worktree.ps`; Norca still knows it by the workspace ID and opens it.
+  await change('agentSession.close', { sessionId })
+  const closed = await until(() => closedThread(row.thread.id), 'the closed chat listed')
+  assert.equal(closed.worktreeId, workspaceId)
+  await norca('norca.openChat', { sessionId, workspaceId })
+  await until(() => agentRow(sessionId), 'the chat open again')
+})
 await check('start page: discarded, it closes and its text is gone', async () => {
   const start = { projectId: repo.id, workspaceId: worktreeId, text: 'reply: Discard me' }
   const opened = await norca('norca.startChat', { ...start, agent: 'claude' })

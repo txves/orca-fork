@@ -112,6 +112,14 @@ it('opens the new-thread page filled in, shows it again, and names the chat it b
     }
   })
 
+  // Without a project: the page's own No project choice, on this computer.
+  await fork({ kind: 'start-chat', start: { text: 'Loose', agent: 'claude' } })
+  expect(shown()?.data).toMatchObject({
+    initialPrompt: 'Loose',
+    resumed: { places: {}, projectless: true, projectlessHostId: 'local' }
+  })
+  await open(page)
+
   const first = shown()?.id
   await open(page)
   expect(shown()?.id).toBe(first)
